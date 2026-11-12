@@ -7,6 +7,11 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      max-lifetime: ${HIKARI_MAX_LIFETIME:180000}
+      keepalive-time: ${HIKARI_KEEPALIVE_TIME:30000}
+      connection-timeout: ${HIKARI_CONNECTION_TIMEOUT:10000}
+      minimum-idle: ${HIKARI_MINIMUM_IDLE:2}
   jpa:
     hibernate:
       ddl-auto: validate
