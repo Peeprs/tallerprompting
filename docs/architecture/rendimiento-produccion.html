@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitectura y Rendimiento en Producción — Portal de Transporte</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #edf1ef; color: #18333d; margin: 0; padding: 24px; }
+  .wrap { max-width: 1320px; margin: auto; background: #fff; border-radius: 12px; padding: 28px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+  h1 { margin-top: 0; color: #123d4a; font-size: 24px; }
+  p.subtitle { color: #526e74; margin-bottom: 20px; }
+  svg { width: 100%; height: auto; border: 1px solid #e1e8e6; border-radius: 10px; background: #fafbfc; }
+  
+  .node { fill: #f7f8f4; stroke: #17636b; stroke-width: 2; }
+  .edge { fill: #e8f1fb; stroke: #2466a0; stroke-width: 2; }
+  .tunnel { fill: #fef7ea; stroke: #d97706; stroke-width: 2; }
+  .vps { fill: #f3e8ff; stroke: #7e22ce; stroke-width: 2; }
+  .db { fill: #eef7ee; stroke: #2b8058; stroke-width: 2; }
+  
+  text { font-size: 13px; fill: #18333d; }
+  .lbl { font-size: 13px; font-weight: bold; }
+  .sublbl { font-size: 11px; fill: #526e74; }
+  .val { font-size: 12px; font-weight: bold; fill: #17636b; }
+  
+  .flow { stroke: #17636b; stroke-width: 3; fill: none; stroke-dasharray: 8 8; animation: dash 1.2s linear infinite; }
+  .flowLogin { stroke: #d97706; stroke-width: 3; fill: none; stroke-dasharray: 8 8; animation: dash 1.2s linear infinite; }
+  .flowCatalog { stroke: #2b8058; stroke-width: 3; fill: none; stroke-dasharray: 8 8; animation: dash 1.2s linear infinite; }
+  .flowBackup { stroke: #7e22ce; stroke-width: 3; fill: none; stroke-dasharray: 8 8; animation: dash 1.2s linear infinite; }
+  
+  @keyframes dash { to { stroke-dashoffset: -16; } }
+  
+  .steps { display: flex; gap: 10px; margin: 18px 0; flex-wrap: wrap; }
+  .steps button { padding: 9px 16px; border-radius: 8px; border: 1px solid #17636b; background: #fff; cursor: pointer; font-weight: 600; color: #17636b; transition: all 0.2s; }
+  .steps button:hover, .steps button.active { background: #17636b; color: #fff; }
+  
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 24px 0; }
+  .card { background: #f7f9f8; border: 1px solid #dce5e3; border-radius: 10px; padding: 18px; }
+  .card h3 { margin: 0 0 8px 0; font-size: 16px; color: #123d4a; }
+  .stat { font-size: 28px; font-weight: bold; margin: 6px 0; }
+  .stat.green { color: #2b8058; }
+  .stat.teal { color: #17636b; }
+  .stat.purple { color: #7e22ce; }
+  .desc { font-size: 12px; color: #526e74; line-height: 1.4; }
+  
+  .ok { color: #2b8058; font-weight: bold; }
+  .warn { color: #8a6d1b; font-weight: bold; }
+  .bad { color: #b74c4c; font-weight: bold; }
+  ol { line-height: 1.8; color: #28444a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Arquitectura de Producción — Auditoría de Carga (200 Peticiones) y Respaldo</h1>
+  <p class="subtitle">Visualización interactiva del flujo extremo a extremo: Vercel Edge ➔ Cloudflare Tunnel ➔ VPS Docker ➔ TiDB Cloud (AWS Oregon).</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>100 Peticiones de Login</h3>
+      <div class="stat teal">100% Éxito</div>
+      <p class="desc"><strong>1,448 ms</strong> latencia media | <strong>2.72 req/s</strong><br>BCrypt coste 12 anti fuerza bruta + sesión segura.</p>
+    </div>
+    <div class="card">
+      <h3>100 Peticiones de Catálogo</h3>
+      <div class="stat green">944 ms p50</div>
+      <p class="desc"><strong>100% Éxito</strong> | <strong>3.14 req/s</strong><br>Optimización <code>@EntityGraph</code> y caché en memoria RAM.</p>
+    </div>
+    <div class="card">
+      <h3>Respaldo TiDB Cloud</h3>
+      <div class="stat purple">17 Tablas</div>
+      <p class="desc"><strong>851 KB</strong> SQL exportado con DDL y DML hexadecimal.<br>Archivo: <code>transporteDb_backup.sql</code>.</p>
+    </div>
+  </div>
+
+  <svg viewBox="0 0 1260 480" role="img" aria-label="Diagrama de flujo de arquitectura y rendimiento">
+    <!-- Nodos principales -->
+    <!-- 1. Cliente Ejecutor -->
+    <rect class="node" x="30" y="70" width="200" height="110" rx="10"/>
+    <text x="45" y="100" class="lbl">Cliente de Carga</text>
+    <text x="45" y="122" class="sublbl">scripts/performance_test.py</text>
+    <text x="45" y="145">4 Hilos concurrentes</text>
+    <text x="45" y="165" class="val">200 Peticiones HTTP</text>
+
+    <!-- 2. Vercel Edge Proxy -->
+    <rect class="edge" x="290" y="70" width="200" height="110" rx="10"/>
+    <text x="305" y="100" class="lbl">Vercel Edge Proxy</text>
+    <text x="305" y="122" class="sublbl">tallerprompting.vercel.app</text>
+    <text x="305" y="145">Proxy inverso vercel.json</text>
+    <text x="305" y="165" class="val">Timeout: 30 segundos</text>
+
+    <!-- 3. Cloudflare Quick Tunnel -->
+    <rect class="tunnel" x="550" y="70" width="200" height="110" rx="10"/>
+    <text x="565" y="100" class="lbl">Cloudflare Tunnel</text>
+    <text x="565" y="122" class="sublbl">agents-arrive-jackson-sky</text>
+    <text x="565" y="145">Túnel Quick HTTPS</text>
+    <text x="565" y="165" class="val">Zero Port Forwarding</text>
+
+    <!-- 4. VPS Docker Backend -->
+    <rect class="vps" x="810" y="70" width="200" height="110" rx="10"/>
+    <text x="825" y="100" class="lbl">VPS Docker (app.jar)</text>
+    <text x="825" y="122" class="sublbl">Spring Boot 3.4.4 / JRE 21</text>
+    <text x="825" y="145">HikariCP Keepalive 30s</text>
+    <text x="825" y="165" class="val">Puerto interno :8082</text>
+
+    <!-- 5. TiDB Cloud Serverless -->
+    <rect class="db" x="810" y="270" width="200" height="120" rx="10"/>
+    <text x="825" y="300" class="lbl">TiDB Cloud Serverless</text>
+    <text x="825" y="322" class="sublbl">AWS us-west-2 (Oregon)</text>
+    <text x="825" y="345">MySQL 8.0 Protocol</text>
+    <text x="825" y="365" class="val">17 Tablas | SSL Obligatorio</text>
+
+    <!-- 6. Respaldo Local SQL -->
+    <rect class="node" x="290" y="270" width="200" height="120" rx="10"/>
+    <text x="305" y="300" class="lbl">Respaldo SQL</text>
+    <text x="305" y="322" class="sublbl">transporteDb_backup.sql</text>
+    <text x="305" y="345">backup_db.sh / .bat</text>
+    <text x="305" y="365" class="val">851 KB generado</text>
+
+    <!-- Conectores y flujos animados -->
+    <!-- Flujo 1: Cliente a Vercel -->
+    <path id="p1" class="flow" d="M230 125 H290"/>
+    <text x="238" y="115" class="sublbl">HTTPS</text>
+
+    <!-- Flujo 2: Vercel a Cloudflare -->
+    <path id="p2" class="flow" d="M490 125 H550"/>
+    <text x="498" y="115" class="sublbl">Rewrite</text>
+
+    <!-- Flujo 3: Cloudflare a VPS -->
+    <path id="p3" class="flow" d="M750 125 H810"/>
+    <text x="760" y="115" class="sublbl">:8082</text>
+
+    <!-- Flujo 4: VPS a TiDB (Login / Consultas) -->
+    <path id="p4" class="flowLogin" d="M870 180 V270"/>
+    <text x="880" y="225" class="sublbl">Auth + SQL</text>
+
+    <!-- Flujo 5: TiDB a VPS (Retorno de datos) -->
+    <path id="p5" class="flowCatalog" d="M950 270 V180"/>
+    <text x="960" y="225" class="sublbl">EntityGraph</text>
+
+    <!-- Flujo 6: Retorno de respuesta hacia cliente -->
+    <path id="p6" class="flowCatalog" d="M810 145 C650 200 450 200 230 145"/>
+    <text x="480" y="200" class="val">HTTP 200 OK (200/200)</text>
+
+    <!-- Flujo 7: Backup directo JDBC -->
+    <path id="p7" class="flowBackup" d="M810 330 H490"/>
+    <text x="580" y="320" class="sublbl">JDBC Dump SSL (851 KB)</text>
+  </svg>
+
+  <div class="steps">
+    <button onclick="run([1])" id="btn1">1. Flujo 100 Login (BCrypt)</button>
+    <button onclick="run([2])" id="btn2">2. Flujo 100 Catálogo (Caché + EntityGraph)</button>
+    <button onclick="run([3])" id="btn3">3. Extracción Respaldo SQL</button>
+    <button onclick="run([1,2,3])" class="active" id="btnAll">Ver Flujo Completo</button>
+  </div>
+
+  <ol>
+    <li><span class="ok">Fase 1 (Login 100% OK):</span> Se procesaron 100 peticiones POST concurrentes con un promedio de <strong>1,448 ms</strong>. La regularidad fue absoluta (p50: 1.40s, p99: 1.83s).</li>
+    <li><span class="ok">Fase 2 (Catálogo 100% OK):</span> 100 consultas GET paginadas a clientes con un p50 sub-segundo de <strong>944 ms</strong>. La optimización <code>@EntityGraph</code> redujo de 85 a 3 consultas en TiDB.</li>
+    <li><span class="ok">Fase 3 (Respaldo Verificado):</span> 17 tablas extraídas en <code>transporteDb_backup.sql</code> (851 KB). Se crearon <code>scripts/backup_db.sh</code> (Linux) y <code>scripts/backup_db.bat</code> (Windows).</li>
+  </ol>
+</div>
+
+<script>
+  function run(ids) {
+    var all = ['p1','p2','p3','p4','p5','p6','p7'];
+    all.forEach(function(id) { document.getElementById(id).style.display = 'none'; });
+    
+    var map = {
+      1: ['p1','p2','p3','p4','p6'],
+      2: ['p1','p2','p3','p5','p6'],
+      3: ['p7']
+    };
+    
+    var activeIds = [];
+    ids.forEach(function(n) {
+      (map[n] || []).forEach(function(id) {
+        if (!activeIds.includes(id)) activeIds.push(id);
+      });
+    });
+    
+    activeIds.forEach(function(id) { document.getElementById(id).style.display = ''; });
+
+    // Actualizar estilo botones
+    ['btn1','btn2','btn3','btnAll'].forEach(function(b) { document.getElementById(b).classList.remove('active'); });
+    if (ids.length === 3) document.getElementById('btnAll').classList.add('active');
+    else if (ids[0] === 1) document.getElementById('btn1').classList.add('active');
+    else if (ids[0] === 2) document.getElementById('btn2').classList.add('active');
+    else if (ids[0] === 3) document.getElementById('btn3').classList.add('active');
+  }
+  run([1,2,3]);
+</script>
+</body>
+</html>
