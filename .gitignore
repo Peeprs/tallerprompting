@@ -13,4 +13,5 @@ backend/.env.*
 .vscode/
 *.tsbuildinfo
 *.log
+*.sql
 
