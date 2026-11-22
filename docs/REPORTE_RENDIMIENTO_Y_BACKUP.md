@@ -94,3 +94,4 @@ mysql -u root -p transporteDb < transporteDb_backup.sql
 # Opción 2: Restaurar dentro de un contenedor Docker
 docker exec -i transporte-mysql mysql -u root -p transporteDb < transporteDb_backup.sql
 ```
+
