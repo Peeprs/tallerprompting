@@ -24,7 +24,14 @@ public class AuthController {
   // Autentica y emite cookie opaca. Actor: usuario registrado. Tecnica: Secure/SameSite desde propiedades.
   @PostMapping("/login") public AuthDtos.LoginResponse login(@Valid @RequestBody AuthDtos.LoginRequest request, HttpServletResponse response) { var result=service.login(request); response.addHeader(HttpHeaders.SET_COOKIE,buildCookie(result.rawSessionToken(),sessionProps.maxAgeSeconds()).toString()); return result.response(); }
   // Restaura la sesión desde la cookie opaca. Actor: usuario con cuenta. Técnica: el servicio valida hash, vigencia y estado sin depender del SecurityContext.
-  @GetMapping("/session") public AuthDtos.LoginResponse session(HttpServletRequest request) { return service.currentSession(readSessionCookie(request)); }
+  @GetMapping("/session") public ResponseEntity<AuthDtos.LoginResponse> session(HttpServletRequest request) {
+    var response = service.currentSession(readSessionCookie(request));
+    return ResponseEntity.ok()
+      .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, max-age=0, must-revalidate")
+      .header(HttpHeaders.PRAGMA, "no-cache")
+      .header(HttpHeaders.EXPIRES, "0")
+      .body(response);
+  }
   // Cierra sesion y revoca token. Actor: usuario autenticado. Tecnica: revoca en BD y expira cookie.
   @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT) public void logout(HttpServletRequest request, HttpServletResponse response) { String token = readSessionCookie(request); if (token != null && !token.isBlank()) service.logout(token); response.addHeader(HttpHeaders.SET_COOKIE,buildCookie("",0).toString()); }
   // Solicita recuperacion. Actor: usuario sin acceso. Tecnica: 204 identico; en dev expone token para validar pantalla.

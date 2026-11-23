@@ -74,7 +74,7 @@ app:
   frontend-origin: ${APP_FRONTEND_ORIGIN:http://127.0.0.1:5173}
   session:
     cookie-name: ${APP_SESSION_COOKIE:PORTAL_SESSION}
-    secure: ${APP_SESSION_SECURE:false}
+    secure: ${APP_SESSION_SECURE:true}
     max-age-seconds: ${APP_SESSION_MAX_AGE:28800}
   recovery:
     dev-expose: ${APP_RECOVERY_DEV_EXPOSE:true}
