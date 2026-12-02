@@ -1,9 +1,10 @@
 // Actor: ADMINISTRADOR y RECEPCIONISTA gestionan; MECANICO consulta las asignadas.
 // Sección de órdenes de taller. Técnica: paginación validada, filtro por estado, acciones explícitas y detalle modal.
 import { useEffect, useState } from 'react';
-import { ORDER_STATUS_LABELS, ordersApi, saveBlob, type OrderPage, type OrderRow, type OrderStatus } from '../api/ordersApi';
+import { ORDER_STATUS_LABELS, ordersApi, pdfReadiness, saveBlob, type OrderPage, type OrderRow, type OrderStatus } from '../api/ordersApi';
 import type { Notice } from '../types';
 import { isValidPage } from '../utils/validation';
+import { CancelOrderDialog } from './CancelOrderDialog';
 import { Icon } from './Icon';
 import { OrderDetail } from './OrderDetail';
 import { OrderDialog } from './OrderDialog';
@@ -28,8 +29,10 @@ export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Prop
   const [selected, setSelected] = useState<OrderRow | null>(null);
   const [pending, setPending] = useState(false);
   const [pdfPending, setPdfPending] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
 
   const canManage = roles.includes('ADMINISTRADOR') || roles.includes('RECEPCIONISTA');
+  const isAdmin = roles.includes('ADMINISTRADOR');
 
   // Carga una página validada. Actor: sistema. Técnica: reinicia a la primera al cambiar el filtro.
   const load = async (requested: number) => {
@@ -52,15 +55,22 @@ export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Prop
 
   // Genera y descarga el PDF desde la fila. Actor: ADMINISTRADOR o RECEPCIONISTA.
   const generatePdf = async (order: OrderRow) => {
+    const readiness = pdfReadiness(order);
+    if (!readiness.ready) {
+      onNotice({ kind: 'error', title: 'PDF incompleto', message: `Falta: ${readiness.missing.join(', ')}.` });
+      return;
+    }
     setPdfPending(order.id);
     try {
       saveBlob(await ordersApi.generatePdf(order.id), `orden-${order.folio}.pdf`);
       onNotice({ kind: 'success', title: 'PDF generado', message: `El documento de ${order.folio} quedó descargado y en el histórico.` });
       reload(current);
     } catch {
-      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Revisa la sesión e intenta de nuevo.' });
+      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Completa refacciones, diagnóstico y firmas antes de reintentar.' });
     } finally { setPdfPending(null); }
   };
+
+  const closed = (order: OrderRow) => order.status === 'ENTREGADA' || order.status === 'CANCELADA';
 
   const orders = page?.content ?? [];
   const totalPages = page?.totalPages ?? 0;
@@ -85,7 +95,8 @@ export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Prop
           <td>{money.format(Number(order.total))}</td>
           <td className="rowActions">
             <button type="button" className="rowAction" title="Abrir orden" onClick={() => setSelected(order)}><Icon name="eye" size={16} /> Abrir</button>
-            {canManage && <button type="button" className="rowAction primary" title="Generar PDF" disabled={pdfPending === order.id} onClick={() => void generatePdf(order)}><Icon name="file" size={16} /> {pdfPending === order.id ? 'Generando…' : 'PDF'}</button>}
+            {canManage && <button type="button" className="rowAction primary" title={pdfReadiness(order).ready ? 'Generar PDF' : `Falta: ${pdfReadiness(order).missing.join(', ')}`} disabled={pdfPending === order.id || !pdfReadiness(order).ready} onClick={() => void generatePdf(order)}><Icon name="file" size={16} /> {pdfPending === order.id ? 'Generando…' : 'PDF'}</button>}
+            {isAdmin && !closed(order) && <button type="button" className="rowAction danger" title="Cancelar orden" onClick={() => setCancelTarget(order)}>Cancelar</button>}
           </td>
         </tr>)}
       </tbody></table>
@@ -94,5 +105,6 @@ export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Prop
       <Pager current={current} totalPages={totalPages} label="Paginación de órdenes" onPage={(number) => void load(number)} />
     </article>
     {selected && <OrderDetail order={selected} roles={roles} username={username} onClose={() => setSelected(null)} onUpdate={refresh} onNotice={onNotice} onAssignRoles={onAssignRoles} />}
+    {cancelTarget && <CancelOrderDialog order={cancelTarget} onClose={() => setCancelTarget(null)} onCancelled={() => { setCancelTarget(null); reload(current); }} onNotice={onNotice} />}
   </section>;
 }

@@ -1,7 +1,7 @@
 // Actor: RECEPCIONISTA corrige y traspasa; ADMINISTRADOR cancela; MECANICO dictamina.
 // Detalle de la orden. Técnica: pestañas por etapa, acciones por rol y refresco tras cada mutación.
 import { useEffect, useState } from 'react';
-import { ORDER_STATUS_LABELS, ordersApi, saveBlob, type Mechanic, type OrderRow, type QuoteLine } from '../api/ordersApi';
+import { ORDER_STATUS_LABELS, ordersApi, pdfReadiness, saveBlob, type Mechanic, type OrderRow, type QuoteLine } from '../api/ordersApi';
 import type { Notice } from '../types';
 import { Icon } from './Icon';
 import { SignaturePad } from './SignaturePad';
@@ -170,6 +170,7 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
     return acc + lineTotal;
   }, 0);
   const quoteTax = quoteTotals * 0.16;
+  const readiness = pdfReadiness(current);
 
   return <div className="modalBackdrop"><section className="recordDialog orderDetail" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
     <button className="iconButton" type="button" aria-label="Cerrar detalle de orden" onClick={onClose}><Icon name="close" /></button>
@@ -181,7 +182,7 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
         <p><span className={`statusBadge ${current.status.toLowerCase()}`}>{ORDER_STATUS_LABELS[current.status]}</span> · {current.clientName} · {current.plate}</p>
       </div>
       <div className="orderHeaderActions">
-        {canManage && <button type="button" className="primaryButton" disabled={pending} onClick={() => void generatePdf()}>Generar PDF</button>}
+        {canManage && <button type="button" className="primaryButton" disabled={pending || !readiness.ready} title={readiness.ready ? 'Generar el PDF de la orden' : `Falta: ${readiness.missing.join(', ')}`} onClick={() => void generatePdf()}>Generar PDF</button>}
         {current.hasPdf && <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void downloadPdf()}>Descargar PDF</button>}
       </div>
     </header>
@@ -194,6 +195,8 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
       <div><span>Responsable</span><strong>{current.responsibleName ?? 'Sin asignar'}</strong></div>
       <div><span>Total cotizado</span><strong>{money.format(Number(current.total))}</strong></div>
     </div>
+
+    {canManage && !readiness.ready && !closed && <p className="orderBlocked">Para generar el PDF falta: {readiness.missing.join(' · ')}.</p>}
 
     <nav className="orderTabs" role="tablist" aria-label="Etapas de la orden">
       {tabs.map((item, index) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'orderTab active' : 'orderTab'} onClick={() => setTab(item.id)}>
@@ -257,7 +260,18 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
     </div>}
 
     {tab === 'cierre' && <div className="orderPanel">
-      <section className="orderSection orderSectionFirst"><h3>Firmas</h3>
+      {canManage && <section className="orderSection orderSectionFirst"><h3>Requisitos para generar el PDF</h3>
+        <ul className="orderChecklist">
+          <li className={current.status === 'COTIZADA' || current.status === 'ENTREGADA' ? 'done' : ''}><Icon name={current.status === 'COTIZADA' || current.status === 'ENTREGADA' ? 'check' : 'close'} size={15} /> Cotización confirmada</li>
+          <li className={current.items.length ? 'done' : ''}><Icon name={current.items.length ? 'check' : 'close'} size={15} /> Al menos una refacción</li>
+          <li className={current.evidence.length ? 'done' : ''}><Icon name={current.evidence.length ? 'check' : 'close'} size={15} /> Al menos una evidencia</li>
+          <li className={current.diagnosis?.trim() ? 'done' : ''}><Icon name={current.diagnosis?.trim() ? 'check' : 'close'} size={15} /> Dictamen del experto</li>
+          <li className={current.hasClientSignature ? 'done' : ''}><Icon name={current.hasClientSignature ? 'check' : 'close'} size={15} /> Firma del cliente</li>
+          <li className={current.hasBusinessSignature ? 'done' : ''}><Icon name={current.hasBusinessSignature ? 'check' : 'close'} size={15} /> Firma del negocio</li>
+        </ul>
+      </section>}
+
+      <section className="orderSection"><h3>Firmas</h3>
         {canManage && !closed ? <div className="formRow">
           <SignaturePad label={current.hasClientSignature ? 'Firma del cliente (ya registrada)' : 'Firma del cliente'} value={clientSignature} onChange={setClientSignature} />
           <SignaturePad label={current.hasBusinessSignature ? 'Firma del negocio (ya registrada)' : 'Firma del negocio'} value={businessSignature} onChange={setBusinessSignature} />

@@ -142,6 +142,7 @@
 | 15 | Restauración de login desde cookie | `/auth/session` valida la cookie HttpOnly directamente contra la sesión persistida, y el login comprueba esa restauración; backend y chequeo TypeScript correctos, prueba manual pendiente. | 🟡 |
 | 16 | Query explícita para restaurar sesión | `UserSessionRepository` consulta por hash, carga la cuenta y filtra sesiones vencidas o revocadas; `AuthService` usa ese resultado. Compilación backend correcta, HTTP pendiente. | 🟡 |
 | 18 | Órdenes de taller | Recepción, folio `OT-AAAAMMDD-NNN`, evidencia, traspaso interno, dictamen, refacciones con IVA, firmas, PDF e histórico; rol `MECANICO`; migración V11. `mvn compile`, `npm run build` y flujo HTTP completo (31/31) en el espejo 8083. | 🟢 |
+| 19 | Requisitos del PDF y cancelación en acciones | El PDF exige cotización confirmada, al menos una refacción, evidencia, dictamen y ambas firmas (validado en backend y UI); detalle por pestañas y acciones de fila Abrir, PDF y Cancelar (solo administrador). `mvn compile`, `npm run build` y 17/17 pruebas HTTP en el espejo 8083. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

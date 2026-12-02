@@ -255,3 +255,16 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .rowAction.primary:hover:not(:disabled) { background: #0f5159; }
 .rowAction:disabled { opacity: .68; cursor: wait; }
 @media (max-width: 700px) { .orderHeader { flex-direction: column; } .orderHeaderActions { justify-content: flex-start; } .orderEmpty { flex-wrap: wrap; } .orderEmpty .secondaryActionBtn { margin-left: 0; } }
+
+/* Requisitos del PDF y cancelación desde la tabla. */
+.rowActions { flex-wrap: wrap; }
+.rowAction.danger { color: #a23535; border-color: #e0b8b4; }
+.rowAction.danger:hover:not(:disabled) { background: #f6e2df; }
+.orderBlocked { margin: -8px 0 18px; padding: 10px 13px; color: #7a5a16; font-size: 13px; background: #fff7e8; border: 1px solid #ecd7a8; border-radius: 8px; }
+.orderChecklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 18px; margin: 0 0 8px; padding: 0; list-style: none; }
+.orderChecklist li { display: flex; align-items: center; gap: 7px; color: #8a6a2f; font-size: 13px; }
+.orderChecklist li.done { color: #226849; }
+.orderChecklist li svg { flex: 0 0 auto; }
+.cancelDialog { width: min(100%, 540px); }
+.primaryButton.dangerButton { background: #a23535; border-color: #a23535; box-shadow: 0 3px 0 #7a2323; }
+.primaryButton.dangerButton:hover:not(:disabled) { background: #8d2b2b; }

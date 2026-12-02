@@ -223,12 +223,23 @@ public class WorkOrderService {
     WorkOrder order = load(id);
     List<WorkOrderItem> rows = items.findByWorkOrderIdOrderByPositionAsc(id);
     List<WorkOrderEvidence> photos = evidence.findByWorkOrderIdOrderByPositionAsc(id);
+    requirePdfReady(order, rows, photos);
     Totals totals = totals(rows);
     byte[] pdf = pdfService.render(order, rows, photos, clientName(order.getClient()), workshopName(order.getWorkshop()), order.getResponsible() == null ? null : order.getResponsible().getUsername(), totals.subtotal(), totals.tax(), totals.total());
     order.setPdf(pdf, "orden-" + order.getFolio() + ".pdf");
     orders.save(order);
     audit(order.getClient(), WorkOrderPolicy.HISTORY_ORDER, "PDF de la orden " + order.getFolio() + " generado", actor);
     return pdf;
+  }
+
+  // Exige cotizacion confirmada, refacciones, evidencia, dictamen y firmas. Actor: sistema.
+  private void requirePdfReady(WorkOrder order, List<WorkOrderItem> rows, List<WorkOrderEvidence> photos) {
+    if (!WorkOrderPolicy.STATUS_QUOTED.equals(order.getStatus()) && !WorkOrderPolicy.STATUS_DELIVERED.equals(order.getStatus()))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Quote must be confirmed before generating the PDF");
+    if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one spare part is required");
+    if (photos.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one evidence photo is required");
+    if (order.getDiagnosis() == null || order.getDiagnosis().isBlank()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Diagnosis is required");
+    if (order.getClientSignature() == null || order.getBusinessSignature() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Client and business signatures are required");
   }
 
   // Descarga el PDF almacenado. Actor: rol con visibilidad sobre la orden.
