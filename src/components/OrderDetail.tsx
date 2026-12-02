@@ -1,7 +1,7 @@
 // Actor: RECEPCIONISTA corrige y traspasa; ADMINISTRADOR cancela; MECANICO dictamina.
 // Detalle de la orden. Técnica: pestañas por etapa, acciones por rol y refresco tras cada mutación.
 import { useEffect, useState } from 'react';
-import { ORDER_STATUS_LABELS, ordersApi, pdfReadiness, saveBlob, type Mechanic, type OrderRow, type QuoteLine } from '../api/ordersApi';
+import { ORDER_STATUS_LABELS, ordersApi, pdfReadiness, type Mechanic, type OrderRow, type QuoteLine } from '../api/ordersApi';
 import type { Notice } from '../types';
 import { Icon } from './Icon';
 import { SignaturePad } from './SignaturePad';
@@ -64,13 +64,21 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
 
   const run = async (action: () => Promise<OrderRow | void>, success: Notice, failure: Notice) => {
     setPending(true);
+    let updated: OrderRow | void;
     try {
-      const updated = await action();
-      if (updated) { setCurrent(updated); onUpdate(updated); }
-      onNotice(success);
+      updated = await action();
     } catch {
       onNotice(failure);
-    } finally { setPending(false); }
+      setPending(false);
+      return;
+    }
+    // La mutación ya se guardó: el refresco de la lista nunca debe ocultar el éxito.
+    if (updated) setCurrent(updated);
+    onNotice(success);
+    setPending(false);
+    if (updated) {
+      try { onUpdate(updated); } catch { /* refresco best-effort */ }
+    }
   };
 
   const saveIntake = () => run(
@@ -106,38 +114,23 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
     );
   };
 
-  const confirmQuote = () => run(
-    () => ordersApi.confirmQuote(current.id),
-    { kind: 'success', title: 'Cotización confirmada', message: 'La orden quedó cotizada.' },
-    { kind: 'error', title: 'No se pudo confirmar', message: 'La orden debe estar en diagnóstico y tener refacciones.' }
-  );
+  const confirmQuote = () => {
+    const lines = quote.filter((line) => line.description.trim() !== '');
+    return run(
+      async () => {
+        await ordersApi.saveQuote(current.id, lines.map((line) => ({ description: line.description.trim(), quantity: line.quantity, unitPrice: line.unitPrice })));
+        return ordersApi.confirmQuote(current.id);
+      },
+      { kind: 'success', title: 'Cotización confirmada', message: 'La orden quedó cotizada con las refacciones capturadas.' },
+      { kind: 'error', title: 'No se pudo confirmar', message: 'La orden debe estar en diagnóstico y tener al menos una refacción válida.' }
+    );
+  };
 
   const saveSignatures = () => run(
     () => ordersApi.saveSignatures(current.id, clientSignature, businessSignature),
     { kind: 'success', title: 'Firmas guardadas', message: 'Las firmas quedaron adjuntas a la orden.' },
     { kind: 'error', title: 'No se pudieron guardar', message: 'Captura al menos una firma.' }
   );
-
-  const generatePdf = async () => {
-    setPending(true);
-    try {
-      const blob = await ordersApi.generatePdf(current.id);
-      saveBlob(blob, `orden-${current.folio}.pdf`);
-      const fresh = await ordersApi.get(current.id);
-      setCurrent(fresh);
-      onUpdate(fresh);
-      onNotice({ kind: 'success', title: 'PDF generado', message: 'El documento quedó en el histórico del cliente.' });
-    } catch {
-      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Revisa la sesión e intenta de nuevo.' });
-    } finally { setPending(false); }
-  };
-
-  const downloadPdf = async () => {
-    setPending(true);
-    try { saveBlob(await ordersApi.pdf(current.id), `orden-${current.folio}.pdf`); }
-    catch { onNotice({ kind: 'error', title: 'PDF no disponible', message: 'Genera el PDF antes de descargarlo.' }); }
-    finally { setPending(false); }
-  };
 
   const deliver = () => run(
     () => ordersApi.deliver(current.id, exitDate || null),
@@ -181,10 +174,6 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
         <h2 id="orderDetailTitle">{current.folio}</h2>
         <p><span className={`statusBadge ${current.status.toLowerCase()}`}>{ORDER_STATUS_LABELS[current.status]}</span> · {current.clientName} · {current.plate}</p>
       </div>
-      <div className="orderHeaderActions">
-        {canManage && <button type="button" className="primaryButton" disabled={pending || !readiness.ready} title={readiness.ready ? 'Generar el PDF de la orden' : `Falta: ${readiness.missing.join(', ')}`} onClick={() => void generatePdf()}>Generar PDF</button>}
-        {current.hasPdf && <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void downloadPdf()}>Descargar PDF</button>}
-      </div>
     </header>
 
     <div className="orderMeta">
@@ -196,7 +185,7 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
       <div><span>Total cotizado</span><strong>{money.format(Number(current.total))}</strong></div>
     </div>
 
-    {canManage && !readiness.ready && !closed && <p className="orderBlocked">Para generar el PDF falta: {readiness.missing.join(' · ')}.</p>}
+    {canManage && <p className={readiness.ready ? 'orderReady' : 'orderBlocked'}>{readiness.ready ? 'La orden está lista: genera el PDF desde el botón PDF de la lista.' : `Para generar el PDF desde la lista falta: ${readiness.missing.join(' · ')}.`}</p>}
 
     <nav className="orderTabs" role="tablist" aria-label="Etapas de la orden">
       {tabs.map((item, index) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'orderTab active' : 'orderTab'} onClick={() => setTab(item.id)}>
@@ -254,7 +243,17 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
         </tbody></table>
         {canManage && !closed && <div className="orderActions"><button type="button" className="textButton" onClick={() => setQuote([...quote, { description: '', quantity: 1, unitPrice: 0 }])}><Icon name="plus" size={16} /> Agregar refacción</button></div>}
         <div className="orderTotals"><span>Subtotal: <strong>{money.format(quoteTotals)}</strong></span><span>IVA (16%): <strong>{money.format(quoteTax)}</strong></span><span>Total: <strong>{money.format(quoteTotals + quoteTax)}</strong></span></div>
-        {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveQuote()}>Guardar cotización</button><button type="button" className="primaryButton" disabled={pending || current.status !== 'EN_DIAGNOSTICO'} onClick={() => void confirmQuote()}>Confirmar cotización</button></div>}
+        {canManage && !closed && (current.status === 'COTIZADA'
+          ? <p className="orderReady">Cotización confirmada. Continúa con las firmas y el cierre de la orden.</p>
+          : <>
+              <div className="orderActions">
+                <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveQuote()}>Guardar cotización</button>
+                <button type="button" className="primaryButton" disabled={pending || current.status !== 'EN_DIAGNOSTICO' || !quote.some((line) => line.description.trim() !== '')} title={current.status !== 'EN_DIAGNOSTICO' ? 'Primero traspasa la orden a diagnóstico' : 'Guarda y confirma la cotización'} onClick={() => void confirmQuote()}>{pending ? 'Guardando…' : 'Confirmar cotización'}</button>
+                {current.status === 'RECIBIDA' && <button type="button" className="textButton" onClick={() => setTab('diagnostico')}>Ir a diagnóstico</button>}
+              </div>
+              {current.status === 'RECIBIDA' && <p className="hint">Para confirmar la cotización, primero asigna el mecánico y traspasa la orden a diagnóstico.</p>}
+              {current.status === 'EN_DIAGNOSTICO' && <p className="hint">Al confirmar se guardan las refacciones capturadas y la orden pasa a Cotizada.</p>}
+            </>)}
         <p className="hint">Cotización registrada: {money.format(Number(current.subtotal))} + IVA {money.format(Number(current.tax))} = <strong>{money.format(Number(current.total))}</strong>.</p>
       </section>
     </div>}

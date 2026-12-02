@@ -37,7 +37,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .textButton, .inlineButton, .backButton { border: 0; padding: 0; color: #17636b; background: transparent; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .alignRight { display: block; margin: -2px 0 25px auto; font-size: 14px; }
 .primaryButton { min-height: 52px; padding: 13px 21px; color: #f9f8ef; font-weight: 700; background: #17636b; border: 1px solid #17636b; border-radius: 8px; box-shadow: 0 3px 0 #0b444d; transition: transform .16s, background .16s; }
-.primaryButton:hover:not(:disabled) { background: #0f5159; transform: translateY(-1px); }.primaryButton:disabled { opacity: .7; cursor: wait; }.fullWidth { width: 100%; }.authCard footer { margin-top: 28px; text-align: center; }.backButton { display: inline-block; margin: 0 0 27px; font-size: 14px; }
+.primaryButton:hover:not(:disabled) { background: #0f5159; transform: translateY(-1px); }.primaryButton:disabled { opacity: .7; cursor: not-allowed; }.fullWidth { width: 100%; }.authCard footer { margin-top: 28px; text-align: center; }.backButton { display: inline-block; margin: 0 0 27px; font-size: 14px; }
 .passwordRules { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; margin: -5px 0 22px; padding: 0; list-style: none; color: #687b7e; font-size: 12px; }.passwordRules li { display: flex; align-items: center; gap: 5px; }.passwordRules svg { color: #aab7b6; }.passwordRules .valid { color: #23694a; }.passwordRules .valid svg { color: #23694a; }
 .recoverySteps { margin: 0 0 28px; padding: 17px 18px 17px 37px; color: #3f5d63; font-size: 14px; line-height: 1.65; background: #eaf1ee; border-left: 3px solid #8bb6b0; border-radius: 0 8px 8px 0; }
 .modalBackdrop { position: fixed; z-index: 10; inset: 0; display: grid; place-items: center; padding: 22px; background: rgba(13, 35, 40, .58); backdrop-filter: blur(3px); }.noticeModal { position: relative; width: min(100%, 405px); padding: 37px; text-align: center; background: #fbfcf9; border-radius: 14px; box-shadow: 0 20px 64px rgba(0,0,0,.24); }.noticeModal h2 { margin: 15px 0 9px; font: 600 28px 'Fraunces', serif; color: #163842; letter-spacing: -.03em; }.noticeModal p { margin: 0 0 26px; color: #52666b; line-height: 1.55; }.noticeIcon { display: grid; place-items: center; width: 57px; height: 57px; margin: auto; border-radius: 50%; }.success .noticeIcon { color: #226849; background: #dcefe4; }.error .noticeIcon { color: #a23535; background: #f6e2df; }.info .noticeIcon { color: #24636c; background: #dceef0; }.iconButton { top: 13px; right: 13px; width: 34px; height: 34px; border-radius: 50%; }.iconButton:hover { background: #edf1ef; }
@@ -253,7 +253,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .rowAction:hover:not(:disabled) { background: #eaf1ee; }
 .rowAction.primary { color: #f9f8ef; background: #17636b; border-color: #17636b; }
 .rowAction.primary:hover:not(:disabled) { background: #0f5159; }
-.rowAction:disabled { opacity: .68; cursor: wait; }
+.rowAction:disabled { opacity: .68; cursor: not-allowed; }
 @media (max-width: 700px) { .orderHeader { flex-direction: column; } .orderHeaderActions { justify-content: flex-start; } .orderEmpty { flex-wrap: wrap; } .orderEmpty .secondaryActionBtn { margin-left: 0; } }
 
 /* Requisitos del PDF y cancelación desde la tabla. */
@@ -268,3 +268,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .cancelDialog { width: min(100%, 540px); }
 .primaryButton.dangerButton { background: #a23535; border-color: #a23535; box-shadow: 0 3px 0 #7a2323; }
 .primaryButton.dangerButton:hover:not(:disabled) { background: #8d2b2b; }
+
+/* Estado de preparación del PDF dentro del detalle. */
+.orderReady { margin: -8px 0 18px; padding: 10px 13px; color: #226849; font-size: 13px; background: #e4f2ea; border: 1px solid #b9dcc8; border-radius: 8px; }
