@@ -111,6 +111,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .tableHeader { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
 .tableHeader h3 { margin: 0; }
 .tableHeader .hint { margin: 0; }
+.clientTableTools { display: flex; align-items: center; gap: 12px; }
 .rowInactive td { opacity: .72; }
 .contactPrincipal { display: block; color: #25434b; font-weight: 700; }
 .contactSecondary { display: block; color: #65767a; font-size: 13px; }
@@ -197,3 +198,34 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 }
 .secondaryActionBtn:hover { background: #eaf1ee; color: #163842; }
 
+
+/* Órdenes de taller: recepción, evidencia, cotización, firmas y cierre. */
+.orderDialog, .orderDetail { width: min(100%, 980px); }
+.orderMeta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.orderMeta div { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: #fff; border: 1px solid #e0e8e4; border-radius: 8px; }
+.orderMeta span { color: #6b7c80; font-size: 12px; }
+.orderMeta strong { color: #1a414b; font-size: 13px; }
+.orderSection { margin: 0 0 24px; padding-top: 18px; border-top: 1px solid #dfe7e4; }
+.orderSection h3 { margin: 0 0 14px; color: #1a414b; font-size: 16px; }
+.orderActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.orderActions .secondaryActionBtn, .inlineActions .secondaryActionBtn { width: auto; min-height: 44px; margin-top: 0; padding: 10px 16px; }
+.orderActions .primaryButton { min-height: 44px; }
+.inlineActions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 19px; }
+.checkboxRow { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 19px; color: #3f5d63; font-size: 14px; line-height: 1.45; }
+.checkboxRow input { margin-top: 3px; }
+.evidenceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.evidenceGrid a { display: block; aspect-ratio: 4 / 3; overflow: hidden; background: #eef3f1; border: 1px solid #d8e2df; border-radius: 8px; }
+.evidenceGrid img { width: 100%; height: 100%; object-fit: cover; }
+.signatureBlock { flex: 1; min-width: 220px; }
+.signatureHeader { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.signaturePad { display: block; width: 100%; height: 120px; background: #fff; border: 1px dashed #b9c8c5; border-radius: 8px; touch-action: none; cursor: crosshair; }
+.quoteTable .selectInput { height: 38px; padding: 0 9px; font-size: 13px; }
+.orderTotals { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 18px; margin-top: 12px; color: #3f5d63; font-size: 14px; }
+.orderSection textarea.selectInput, .orderDialog textarea.selectInput { height: auto; min-height: 78px; padding: 12px 15px; resize: vertical; }
+.textButton.danger { color: #a23535; }
+.statusBadge.recibida { color: #245b73; background: #dcecf2; }
+.statusBadge.en_diagnostico { color: #6b5b1f; background: #f3edcf; }
+.statusBadge.cotizada { color: #245b73; background: #dcecf2; }
+.statusBadge.entregada { color: #226849; background: #dcefe4; }
+.statusBadge.cancelada { color: #a23535; background: #f6e2df; }
+@media (max-width: 700px) { .orderDialog, .orderDetail { width: min(100%, 100%); } .formRow { flex-direction: column; align-items: stretch; } }

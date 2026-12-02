@@ -14,4 +14,5 @@ backend/.env.*
 *.tsbuildinfo
 *.log
 *.sql
+!backend/src/main/resources/db/migration/*.sql
 

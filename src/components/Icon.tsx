@@ -1,4 +1,4 @@
-type IconName = 'arrow' | 'arrowLeft' | 'arrowRight' | 'arrowFirst' | 'arrowLast' | 'lock' | 'mail' | 'user' | 'eye' | 'eyeOff' | 'check' | 'close' | 'shield' | 'car' | 'people' | 'wrench' | 'image' | 'plus' | 'trash' | 'pin' | 'history' | 'link';
+type IconName = 'arrow' | 'arrowLeft' | 'arrowRight' | 'arrowFirst' | 'arrowLast' | 'lock' | 'mail' | 'user' | 'eye' | 'eyeOff' | 'check' | 'close' | 'shield' | 'car' | 'people' | 'wrench' | 'image' | 'plus' | 'trash' | 'pin' | 'history' | 'link' | 'clipboard';
 
 const paths: Record<IconName, string> = {
   arrow: 'M5 12h14m-6-6 6 6-6 6',
@@ -30,7 +30,9 @@ const paths: Record<IconName, string> = {
   // Historial de trazabilidad. Actor: edicion de cliente. Tecnica: reloj con flecha.
   history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 3',
   // Asociar vehiculo. Actor: RECEPCIONISTA vincula. Tecnica: eslabones de cadena.
-  link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5'
+  link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5',
+  // Ordenes de taller. Actor: navegacion de ordenes. Tecnica: portapapeles con lineas.
+  clipboard: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 10h6M9 14h6M9 18h4'
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

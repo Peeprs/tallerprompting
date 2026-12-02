@@ -79,6 +79,7 @@
 | Patrones de diseño frontend | Composición, cliente HTTP central, cache-aside, guard por rol, validación espejo y sistema de diseño único documentados en `specs/skills/Frontend/`. | 🟢 |
 | Instrucciones y skills descubribles | `AGENTS.md`, `.github/copilot-instructions.md` y skills nativas enlazan con las fuentes mantenidas en `specs/`. | 🟢 |
 | Estructura híbrida del frontend | Guía y skill creadas; `App` y `Workspace` migrados a `src/app/`. El resto de módulos y el build siguen pendientes. | 🟡 |
+| Órdenes de taller | Recepción con folio diario `OT-AAAAMMDD-NNN`, un solo vehículo activo, evidencia 1..6, traspaso a diagnóstico, dictamen, refacciones 1..n con IVA 16 %, firmas en canvas, PDF OpenPDF e histórico del cliente; migración V11 y pruebas HTTP 31/31 en el espejo 8083. | 🟢 |
 
 ## 4. Actores del sistema
 
@@ -86,9 +87,10 @@
 | --- | --- | --- |
 | Visitante | Registro, login y recuperación; nunca ve el área privada. | 🟢 |
 | Usuario con cuenta | Área privada según sus roles; sesión por cookie. | 🟢 |
-| ADMINISTRADOR | Talleres (alta/edición/baja), roles, usuarios; también clientes y vehículos. | 🟢 |
-| RECEPCIONISTA | Clientes y vehículos: alta, edición, baja/reactivar y asociación; consulta talleres activos. | 🟢 |
-| TRANSPORTISTA | Solo consulta (clientes, vehículos, talleres). | 🟢 |
+| ADMINISTRADOR | Talleres (alta/edición/baja), roles, usuarios; clientes y vehículos; consulta todas las órdenes y es el único que cancela. | 🟢 |
+| RECEPCIONISTA | Clientes y vehículos: alta, edición, baja/reactivar y asociación; registra recepciones, corrige datos, adjunta evidencia, asigna responsable y traspasa a diagnóstico. | 🟢 |
+| MECANICO | Solo consulta y dictamina las órdenes de taller asignadas a su usuario. | 🟢 |
+| TRANSPORTISTA | Solo consulta (clientes, vehículos, talleres); sin acceso a órdenes. | 🟢 |
 | Sistema | Seeds, caché, auditoría e historial (`createdBy`, `actor_name` desnormalizado). | 🟢 |
 
 ## 5. Convenciones de código
@@ -109,7 +111,7 @@
 | 4. Login programático | Credenciales de `backend/.env.local` → `POST /api/v1/auth/login` guardando la cookie | 🟢 |
 | 5. Curls de humo | 200/201/204 esperados y 400/401/403/409 probados; verificar invalidación de caché tras mutar | 🟢 |
 | 6. Apagar espejo | Localizar el proceso por puerto (`ss -ltnp`) y hacer `kill`; confirmar puerto libre | 🟢 |
-| 7. Avisar reinicio | Recordar al usuario reiniciar su `8082` si hay código o migraciones nuevas | 🟡 pendiente actual (V6–V9 + paginaciones) |
+| 7. Avisar reinicio | Recordar al usuario reiniciar su `8082` si hay código o migraciones nuevas | 🟡 pendiente actual (V6–V11 + órdenes de taller) |
 
 ## 7. Patrones de error vigilados
 
@@ -139,6 +141,7 @@
 | 14 | Alta de vehículos y asociación desde tabla | VIN obligatorio, kilometraje opcional, tres fotos como máximo, clientes activos en selector, estado visual y confirmación para desvincular; mensajes de validación simplificados; migración V10. | 🟡 |
 | 15 | Restauración de login desde cookie | `/auth/session` valida la cookie HttpOnly directamente contra la sesión persistida, y el login comprueba esa restauración; backend y chequeo TypeScript correctos, prueba manual pendiente. | 🟡 |
 | 16 | Query explícita para restaurar sesión | `UserSessionRepository` consulta por hash, carga la cuenta y filtra sesiones vencidas o revocadas; `AuthService` usa ese resultado. Compilación backend correcta, HTTP pendiente. | 🟡 |
+| 18 | Órdenes de taller | Recepción, folio `OT-AAAAMMDD-NNN`, evidencia, traspaso interno, dictamen, refacciones con IVA, firmas, PDF e histórico; rol `MECANICO`; migración V11. `mvn compile`, `npm run build` y flujo HTTP completo (31/31) en el espejo 8083. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

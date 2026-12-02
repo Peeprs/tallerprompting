@@ -1,0 +1,159 @@
+// Actor: RECEPCIONISTA registra/corrige, ADMINISTRADOR cancela, MECANICO dictamina.
+// Cliente HTTP de órdenes de taller. Técnica: mismo origen, cookie de sesión y timeout compartido.
+import { fetchWithTimeout, mapStatusError, multipartRequest } from './http';
+import { PAGE_SIZE } from '../constants/pagination';
+
+export const ORDER_PAGE_SIZE = PAGE_SIZE;
+
+export type OrderStatus = 'RECIBIDA' | 'EN_DIAGNOSTICO' | 'COTIZADA' | 'ENTREGADA' | 'CANCELADA';
+
+export interface OrderItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface EvidenceItem {
+  id: string;
+  position: number;
+  name: string;
+  mimeType: string;
+}
+
+export interface OrderRow {
+  id: string;
+  folio: string;
+  status: OrderStatus;
+  clientId: string;
+  clientName: string;
+  vehicleId: string;
+  plate: string;
+  vin: string | null;
+  brand: string;
+  model: string;
+  year: number;
+  workshopId: string | null;
+  workshopName: string | null;
+  mileageKm: number | null;
+  fuelPercent: number;
+  symptoms: string;
+  entryDate: string;
+  exitDate: string | null;
+  diagnosis: string | null;
+  responsibleUserId: string | null;
+  responsibleName: string | null;
+  receivedByName: string;
+  orderConfirmed: boolean;
+  transferredAt: string | null;
+  quotedAt: string | null;
+  deliveredAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  subtotal: number;
+  tax: number;
+  total: number;
+  items: OrderItem[];
+  evidence: EvidenceItem[];
+  hasClientSignature: boolean;
+  hasBusinessSignature: boolean;
+  hasPdf: boolean;
+  pdfName: string | null;
+}
+
+export interface OrderPage {
+  content: OrderRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface Mechanic {
+  id: string;
+  username: string;
+}
+
+export interface QuoteLine {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetchWithTimeout(`/api/v1/${path}`, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    ...init
+  });
+  if (response.status === 204) return undefined as T;
+  if (!response.ok) throw mapStatusError(response.status);
+  return response.json() as Promise<T>;
+};
+
+const form = (order: Record<string, unknown>, evidence: File[]): FormData => {
+  const data = new FormData();
+  data.append('order', new Blob([JSON.stringify(order)], { type: 'application/json' }));
+  evidence.forEach((file) => data.append('evidence', file));
+  return data;
+};
+
+// Descarga binaria autenticada del PDF. Actor: sistema. Técnica: blob + enlace temporal.
+const download = async (path: string, method: 'GET' | 'POST'): Promise<Blob> => {
+  const response = await fetchWithTimeout(`/api/v1/${path}`, { method, credentials: 'include' });
+  if (!response.ok) throw mapStatusError(response.status);
+  return response.blob();
+};
+
+export const ordersApi = {
+  list: (page = 1, size = ORDER_PAGE_SIZE, status?: string, clientId?: string) => {
+    const query = new URLSearchParams({ page: String(page), size: String(size) });
+    if (status) query.set('status', status);
+    if (clientId) query.set('clientId', clientId);
+    return request<OrderPage>(`orders?${query.toString()}`, { method: 'GET' });
+  },
+  get: (id: string) => request<OrderRow>(`orders/${id}`, { method: 'GET' }),
+  mechanics: () => request<Mechanic[]>('orders/mechanics', { method: 'GET' }),
+  create: (order: Record<string, unknown>, evidence: File[]) => multipartRequest<OrderRow>('orders', form(order, evidence), 'POST'),
+  update: (id: string, order: Record<string, unknown>) => request<OrderRow>(`orders/${id}`, { method: 'PUT', body: JSON.stringify(order) }),
+  addEvidence: (id: string, files: File[]) => {
+    const data = new FormData();
+    files.forEach((file) => data.append('evidence', file));
+    return multipartRequest<EvidenceItem[]>(`orders/${id}/evidence`, data, 'POST');
+  },
+  assignResponsible: (id: string, userId: string) => request<OrderRow>(`orders/${id}/responsible`, { method: 'PATCH', body: JSON.stringify({ userId }) }),
+  transfer: (id: string, userId: string) => request<OrderRow>(`orders/${id}/transfer`, { method: 'PATCH', body: JSON.stringify({ userId }) }),
+  diagnosis: (id: string, diagnosis: string) => request<OrderRow>(`orders/${id}/diagnosis`, { method: 'PATCH', body: JSON.stringify({ diagnosis }) }),
+  saveQuote: (id: string, items: QuoteLine[]) => request<OrderRow>(`orders/${id}/quote`, { method: 'PUT', body: JSON.stringify({ items }) }),
+  confirmQuote: (id: string) => request<OrderRow>(`orders/${id}/quote/confirm`, { method: 'PATCH' }),
+  saveSignatures: (id: string, clientSignature: string | null, businessSignature: string | null) =>
+    request<OrderRow>(`orders/${id}/signatures`, { method: 'PATCH', body: JSON.stringify({ clientSignature, businessSignature }) }),
+  deliver: (id: string, exitDate: string | null) => request<OrderRow>(`orders/${id}/deliver`, { method: 'PATCH', body: JSON.stringify({ exitDate }) }),
+  cancel: (id: string, reason: string) => request<OrderRow>(`orders/${id}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason }) }),
+  generatePdf: (id: string) => download(`orders/${id}/pdf`, 'POST'),
+  pdf: (id: string) => download(`orders/${id}/pdf`, 'GET'),
+  evidenceUrl: (orderId: string, evidenceId: string) => `/api/v1/orders/${orderId}/evidence/${evidenceId}`
+};
+
+// Guarda un blob como archivo descargable. Actor: sistema. Técnica: enlace temporal y revocación.
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  RECIBIDA: 'Recibida',
+  EN_DIAGNOSTICO: 'En diagnóstico',
+  COTIZADA: 'Cotizada',
+  ENTREGADA: 'Entregada',
+  CANCELADA: 'Cancelada'
+};

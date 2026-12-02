@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RoleSeedConfiguration {
  // Siembra los roles base si faltan. Actor: sistema en arranque. Tecnica: idempotente por nombre.
- @Bean CommandLineRunner seedRoles(RoleRepository roles) { return ignored -> { create(roles,RolePolicy.ADMINISTRADOR,"Administración total"); create(roles,RolePolicy.RECEPCIONISTA,"Registro y consulta de clientes"); create(roles,RolePolicy.TRANSPORTISTA,"Consulta autorizada"); }; }
+ @Bean CommandLineRunner seedRoles(RoleRepository roles) { return ignored -> { create(roles,RolePolicy.ADMINISTRADOR,"Administración total"); create(roles,RolePolicy.RECEPCIONISTA,"Registro y consulta de clientes"); create(roles,RolePolicy.TRANSPORTISTA,"Consulta autorizada"); create(roles,RolePolicy.MECANICO,"Diagnóstico técnico de órdenes asignadas"); }; }
  // Crea un rol base. Actor: sistema. Tecnica: solo inserta cuando no existe.
  private void create(RoleRepository roles, String role, String description) { if (roles.findByNameIgnoreCase(role).isEmpty()) roles.save(new Role(role,description)); }
 }
