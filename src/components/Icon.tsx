@@ -1,4 +1,4 @@
-type IconName = 'arrow' | 'arrowLeft' | 'arrowRight' | 'arrowFirst' | 'arrowLast' | 'lock' | 'mail' | 'user' | 'eye' | 'eyeOff' | 'check' | 'close' | 'shield' | 'car' | 'people' | 'wrench' | 'image' | 'plus' | 'trash' | 'pin' | 'history' | 'link' | 'clipboard';
+type IconName = 'arrow' | 'arrowLeft' | 'arrowRight' | 'arrowFirst' | 'arrowLast' | 'lock' | 'mail' | 'user' | 'eye' | 'eyeOff' | 'check' | 'close' | 'shield' | 'car' | 'people' | 'wrench' | 'image' | 'plus' | 'trash' | 'pin' | 'history' | 'link' | 'clipboard' | 'file';
 
 const paths: Record<IconName, string> = {
   arrow: 'M5 12h14m-6-6 6 6-6 6',
@@ -32,7 +32,9 @@ const paths: Record<IconName, string> = {
   // Asociar vehiculo. Actor: RECEPCIONISTA vincula. Tecnica: eslabones de cadena.
   link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5',
   // Ordenes de taller. Actor: navegacion de ordenes. Tecnica: portapapeles con lineas.
-  clipboard: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 10h6M9 14h6M9 18h4'
+  clipboard: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M9 10h6M9 14h6M9 18h4',
+  // Documento PDF. Actor: RECEPCIONISTA descarga. Tecnica: hoja con doblez y lineas.
+  file: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6'
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

@@ -48,7 +48,7 @@ export function Workspace({ account, onLogout, onNotice }: { account: AuthRespon
     </aside>
     <section className="workspaceContent"><header className="workspaceHeader"><div><p className="eyebrow">Área autorizada</p><h1>{labels[section]}</h1></div></header>
       {section === 'summary' && <section className="overview"><div className="welcome"><p>Sesión activa</p><h2>Hola, {account.displayName}.</h2><span>Las opciones disponibles se ajustan a tu rol asignado.</span></div>{canViewOrders && <article><Icon name="clipboard" size={24} /><h3>Órdenes</h3><p>Recepción, traspaso a diagnóstico, cotización y PDF.</p></article>}<article><Icon name="people" size={24} /><h3>Clientes</h3><p>Alta UC-CV-01 con taller activo y N contactos.</p></article><article><Icon name="wrench" size={24} /><h3>Talleres</h3><p>Registro con foto y dirección verificada por código postal.</p></article></section>}
-      {section === 'orders' && canViewOrders && <OrdersSection roles={account.roles} username={account.displayName} onNotice={onNotice} />}
+      {section === 'orders' && canViewOrders && <OrdersSection roles={account.roles} username={account.displayName} onNotice={onNotice} onAssignRoles={canManageUsers ? () => setSection('users') : undefined} />}
       {section === 'users' && canManageUsers && <RolesSection onNotice={onNotice} />}
       {section === 'vehicles' && <VehiclesSection canMutate={canRegisterRecords} onNotice={onNotice} />}
       {section === 'workshops' && <WorkshopSection canMutate={canMutateWorkshops} onNotice={onNotice} />}

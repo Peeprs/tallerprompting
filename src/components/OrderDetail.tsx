@@ -1,5 +1,5 @@
 // Actor: RECEPCIONISTA corrige y traspasa; ADMINISTRADOR cancela; MECANICO dictamina.
-// Detalle de la orden. Técnica: acciones condicionadas por rol y estado, con refresco tras cada mutación.
+// Detalle de la orden. Técnica: pestañas por etapa, acciones por rol y refresco tras cada mutación.
 import { useEffect, useState } from 'react';
 import { ORDER_STATUS_LABELS, ordersApi, saveBlob, type Mechanic, type OrderRow, type QuoteLine } from '../api/ordersApi';
 import type { Notice } from '../types';
@@ -10,6 +10,14 @@ const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN
 const date = (value: string | null) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString('es-MX') : 'Pendiente');
 const stamp = (value: string | null) => (value ? new Date(value).toLocaleString('es-MX') : 'Sin registro');
 
+type Tab = 'ingreso' | 'diagnostico' | 'cotizacion' | 'cierre';
+const tabs: Array<{ id: Tab; label: string }> = [
+  { id: 'ingreso', label: 'Ingreso y evidencia' },
+  { id: 'diagnostico', label: 'Diagnóstico' },
+  { id: 'cotizacion', label: 'Cotización' },
+  { id: 'cierre', label: 'Firmas y cierre' }
+];
+
 interface Props {
   order: OrderRow;
   roles: string[];
@@ -17,11 +25,14 @@ interface Props {
   onClose: () => void;
   onUpdate: (order: OrderRow) => void;
   onNotice: (notice: Notice) => void;
+  onAssignRoles?: () => void;
 }
 
-export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotice }: Props) {
+export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotice, onAssignRoles }: Props) {
   const [current, setCurrent] = useState(order);
+  const [tab, setTab] = useState<Tab>('ingreso');
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
+  const [mechanicsLoaded, setMechanicsLoaded] = useState(false);
   const [responsibleId, setResponsibleId] = useState(order.responsibleUserId ?? '');
   const [diagnosis, setDiagnosis] = useState(order.diagnosis ?? '');
   const [quote, setQuote] = useState<QuoteLine[]>(order.items.map((item) => ({ description: item.description, quantity: item.quantity, unitPrice: item.unitPrice })));
@@ -45,7 +56,10 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
   useEffect(() => { setCurrent(order); }, [order]);
   useEffect(() => {
     if (!canManage) return;
-    void ordersApi.mechanics().then(setMechanics).catch(() => undefined);
+    void ordersApi.mechanics()
+      .then((list) => setMechanics(list))
+      .catch(() => undefined)
+      .finally(() => setMechanicsLoaded(true));
   }, [canManage]);
 
   const run = async (action: () => Promise<OrderRow | void>, success: Notice, failure: Notice) => {
@@ -159,79 +173,119 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
 
   return <div className="modalBackdrop"><section className="recordDialog orderDetail" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
     <button className="iconButton" type="button" aria-label="Cerrar detalle de orden" onClick={onClose}><Icon name="close" /></button>
-    <header><p className="eyebrow">Orden de taller</p><h2 id="orderDetailTitle">{current.folio}</h2><p><span className={`statusBadge ${current.status.toLowerCase()}`}>{ORDER_STATUS_LABELS[current.status]}</span> · {current.clientName} · {current.plate}</p></header>
+
+    <header className="orderHeader">
+      <div>
+        <p className="eyebrow">Orden de taller</p>
+        <h2 id="orderDetailTitle">{current.folio}</h2>
+        <p><span className={`statusBadge ${current.status.toLowerCase()}`}>{ORDER_STATUS_LABELS[current.status]}</span> · {current.clientName} · {current.plate}</p>
+      </div>
+      <div className="orderHeaderActions">
+        {canManage && <button type="button" className="primaryButton" disabled={pending} onClick={() => void generatePdf()}>Generar PDF</button>}
+        {current.hasPdf && <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void downloadPdf()}>Descargar PDF</button>}
+      </div>
+    </header>
 
     <div className="orderMeta">
       <div><span>Vehículo</span><strong>{current.brand} {current.model} {current.year}</strong></div>
       <div><span>VIN / No. serie</span><strong>{current.vin ?? 'No registrado'}</strong></div>
       <div><span>Taller</span><strong>{current.workshopName ?? 'Sin taller'}</strong></div>
-      <div><span>Recibió</span><strong>{current.receivedByName}</strong></div>
       <div><span>Entrada</span><strong>{date(current.entryDate)}</strong></div>
-      <div><span>Salida</span><strong>{date(current.exitDate)}</strong></div>
-      <div><span>Responsable de diagnóstico</span><strong>{current.responsibleName ?? 'Sin asignar'}</strong></div>
-      <div><span>Traspaso interno</span><strong>{stamp(current.transferredAt)}</strong></div>
+      <div><span>Responsable</span><strong>{current.responsibleName ?? 'Sin asignar'}</strong></div>
+      <div><span>Total cotizado</span><strong>{money.format(Number(current.total))}</strong></div>
     </div>
 
-    <section className="orderSection"><h3>Datos de ingreso</h3>
-      <div className="formRow">
-        <label className="field"><span className="fieldLabel">Kilometraje (km)</span><input className="selectInput" type="number" min={0} value={mileage} disabled={!canManage || closed} onChange={(event) => setMileage(event.target.value)} /></label>
-        <label className="field"><span className="fieldLabel">Combustible: {fuel}%</span><input type="range" min={0} max={100} step={5} value={fuel} disabled={!canManage || closed} onChange={(event) => setFuel(Number(event.target.value))} /></label>
-        <label className="field"><span className="fieldLabel">Entrada</span><input className="selectInput" type="date" value={entryDate} disabled={!canManage || closed} onChange={(event) => setEntryDate(event.target.value)} /></label>
-        <label className="field"><span className="fieldLabel">Salida</span><input className="selectInput" type="date" min={entryDate} value={exitDate} disabled={!canManage || closed} onChange={(event) => setExitDate(event.target.value)} /></label>
-      </div>
-      <label className="field"><span className="fieldLabel">Síntomas reportados</span><textarea className="selectInput" rows={2} maxLength={1200} value={symptoms} disabled={!canManage || closed} onChange={(event) => setSymptoms(event.target.value)} /></label>
-      {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveIntake()}>Corregir datos</button></div>}
-    </section>
+    <nav className="orderTabs" role="tablist" aria-label="Etapas de la orden">
+      {tabs.map((item, index) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'orderTab active' : 'orderTab'} onClick={() => setTab(item.id)}>
+        <span>{index + 1}</span>{item.label}
+      </button>)}
+    </nav>
 
-    <section className="orderSection"><h3>Evidencia ({current.evidence.length}/6)</h3>
-      <div className="evidenceGrid">{current.evidence.map((item) => <a key={item.id} href={ordersApi.evidenceUrl(current.id, item.id)} target="_blank" rel="noreferrer"><img src={ordersApi.evidenceUrl(current.id, item.id)} alt={item.name} /></a>)}</div>
-      {!current.evidence.length && <p className="hint">Sin evidencia adjunta.</p>}
-      {canManage && !closed && <label className="field"><span className="fieldLabel">Agregar evidencia (máx. 6 acumuladas)</span><input className="selectInput" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => void addEvidence(Array.from(event.target.files ?? []))} /></label>}
-    </section>
-
-    <section className="orderSection"><h3>Asignación y traspaso</h3>
-      <div className="formRow">
-        <label className="field"><span className="fieldLabel">Mecánico responsable</span><select className="selectInput" value={responsibleId} disabled={!canManage || closed} onChange={(event) => setResponsibleId(event.target.value)}><option value="">Elige un mecánico…</option>{mechanics.map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanic.username}</option>)}</select></label>
-        <div className="inlineActions">
-          <button type="button" className="secondaryActionBtn" disabled={!canManage || closed || !responsibleId || pending} onClick={() => void assign()}>Asignar</button>
-          <button type="button" className="primaryButton" disabled={!canManage || closed || !responsibleId || pending || current.status !== 'RECIBIDA'} onClick={() => void transfer()}>Traspasar a diagnóstico</button>
+    {tab === 'ingreso' && <div className="orderPanel">
+      <section className="orderSection orderSectionFirst"><h3>Datos de ingreso</h3>
+        <div className="formRow">
+          <label className="field"><span className="fieldLabel">Kilometraje (km)</span><input className="selectInput" type="number" min={0} value={mileage} disabled={!canManage || closed} onChange={(event) => setMileage(event.target.value)} /></label>
+          <label className="field"><span className="fieldLabel">Combustible: {fuel}%</span><input type="range" min={0} max={100} step={5} value={fuel} disabled={!canManage || closed} onChange={(event) => setFuel(Number(event.target.value))} /></label>
+          <label className="field"><span className="fieldLabel">Entrada</span><input className="selectInput" type="date" value={entryDate} disabled={!canManage || closed} onChange={(event) => setEntryDate(event.target.value)} /></label>
+          <label className="field"><span className="fieldLabel">Salida</span><input className="selectInput" type="date" min={entryDate} value={exitDate} disabled={!canManage || closed} onChange={(event) => setExitDate(event.target.value)} /></label>
         </div>
-      </div>
-    </section>
+        <label className="field"><span className="fieldLabel">Síntomas reportados</span><textarea className="selectInput" rows={3} maxLength={1200} value={symptoms} disabled={!canManage || closed} onChange={(event) => setSymptoms(event.target.value)} /></label>
+        {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveIntake()}>Corregir datos</button></div>}
+      </section>
 
-    <section className="orderSection"><h3>Diagnóstico técnico</h3>
-      <label className="field"><span className="fieldLabel">Dictamen del experto</span><textarea className="selectInput" rows={3} maxLength={2000} value={diagnosis} disabled={!canDiagnose || closed} onChange={(event) => setDiagnosis(event.target.value)} /></label>
-      {canDiagnose && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveDiagnosis()}>Guardar dictamen</button></div>}
-    </section>
+      <section className="orderSection"><h3>Evidencia fotográfica ({current.evidence.length}/6)</h3>
+        <div className="evidenceGrid">{current.evidence.map((item) => <a key={item.id} href={ordersApi.evidenceUrl(current.id, item.id)} target="_blank" rel="noreferrer"><img src={ordersApi.evidenceUrl(current.id, item.id)} alt={item.name} /></a>)}</div>
+        {!current.evidence.length && <p className="hint">Sin evidencia adjunta.</p>}
+        {canManage && !closed && current.evidence.length < 6 && <label className="field"><span className="fieldLabel">Agregar evidencia</span><input className="selectInput" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => void addEvidence(Array.from(event.target.files ?? []).slice(0, 6 - current.evidence.length))} /></label>}
+      </section>
+    </div>}
 
-    <section className="orderSection"><h3>Refacciones y cotización</h3>
-      <table className="dataTable quoteTable"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th>{canManage && !closed && <th></th>}</tr></thead><tbody>
-        {quote.map((line, index) => <tr key={index}><td><input className="selectInput" value={line.description} disabled={!canManage || closed} maxLength={200} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} /></td><td><input className="selectInput" type="number" min={1} max={999} value={line.quantity} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, quantity: Number(event.target.value) } : row))} /></td><td><input className="selectInput" type="number" min={0} step="0.01" value={line.unitPrice} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, unitPrice: Number(event.target.value) } : row))} /></td><td className="alignRight">{money.format((line.quantity || 0) * (line.unitPrice || 0))}</td>{canManage && !closed && <td className="rowActions"><button type="button" className="iconAction danger" title="Quitar refacción" aria-label="Quitar refacción" onClick={() => setQuote(quote.filter((_, i) => i !== index))}><Icon name="close" size={16} /></button></td>}</tr>)}
-        {!quote.length && <tr><td colSpan={canManage && !closed ? 5 : 4} className="hint">Aún no hay refacciones capturadas.</td></tr>}
-      </tbody></table>
-      {canManage && !closed && <div className="orderActions"><button type="button" className="textButton" onClick={() => setQuote([...quote, { description: '', quantity: 1, unitPrice: 0 }])}><Icon name="plus" size={16} /> Agregar refacción</button></div>}
-      <div className="orderTotals"><span>Subtotal: <strong>{money.format(quoteTotals)}</strong></span><span>IVA (16%): <strong>{money.format(quoteTax)}</strong></span><span>Total: <strong>{money.format(quoteTotals + quoteTax)}</strong></span></div>
-      {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveQuote()}>Guardar cotización</button><button type="button" className="primaryButton" disabled={pending || current.status !== 'EN_DIAGNOSTICO'} onClick={() => void confirmQuote()}>Confirmar cotización</button></div>}
-    </section>
+    {tab === 'diagnostico' && <div className="orderPanel">
+      <section className="orderSection orderSectionFirst"><h3>Asignación y traspaso</h3>
+        {mechanicsLoaded && mechanics.length === 0 && <div className="orderEmpty">
+          <Icon name="user" size={20} />
+          <div><strong>No hay mecánicos disponibles</strong><p>Asigna el rol MECANICO a un usuario para vincularlo como responsable de diagnóstico.</p></div>
+          {onAssignRoles && <button type="button" className="secondaryActionBtn" onClick={onAssignRoles}>Ir a Asignar Roles</button>}
+        </div>}
+        <div className="formRow">
+          <label className="field"><span className="fieldLabel">Mecánico responsable</span><select className="selectInput" value={responsibleId} disabled={!canManage || closed || !mechanics.length} onChange={(event) => setResponsibleId(event.target.value)}><option value="">{mechanics.length ? 'Elige un mecánico…' : 'Sin mecánicos con rol asignado'}</option>{mechanics.map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanic.username}</option>)}</select></label>
+          <div className="inlineActions">
+            <button type="button" className="secondaryActionBtn" disabled={!canManage || closed || !responsibleId || pending} onClick={() => void assign()}>Asignar</button>
+            <button type="button" className="primaryButton" disabled={!canManage || closed || !responsibleId || pending || current.status !== 'RECIBIDA'} onClick={() => void transfer()}>Traspasar a diagnóstico</button>
+          </div>
+        </div>
+        <p className="hint">Traspaso interno: {stamp(current.transferredAt)}. Estado actual: {ORDER_STATUS_LABELS[current.status]}.</p>
+      </section>
 
-    <section className="orderSection"><h3>Firmas</h3>
-      <div className="formRow">
-        <SignaturePad label={current.hasClientSignature ? 'Firma del cliente (ya registrada)' : 'Firma del cliente'} value={clientSignature} onChange={setClientSignature} />
-        <SignaturePad label={current.hasBusinessSignature ? 'Firma del negocio (ya registrada)' : 'Firma del negocio'} value={businessSignature} onChange={setBusinessSignature} />
-      </div>
-      {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending || (!clientSignature && !businessSignature)} onClick={() => void saveSignatures()}>Guardar firmas</button></div>}
-    </section>
+      <section className="orderSection"><h3>Dictamen del experto</h3>
+        <label className="field"><span className="fieldLabel">Diagnóstico técnico</span><textarea className="selectInput" rows={6} maxLength={2000} value={diagnosis} disabled={!canDiagnose || closed} onChange={(event) => setDiagnosis(event.target.value)} placeholder="Describe la causa, el trabajo requerido y las observaciones." /></label>
+        {canDiagnose && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveDiagnosis()}>Guardar dictamen</button></div>}
+      </section>
+    </div>}
 
-    <section className="orderSection"><h3>Documento y cierre</h3>
-      <div className="orderActions">
-        <button type="button" className="primaryButton" disabled={!canManage || pending} onClick={() => void generatePdf()}>Generar PDF</button>
-        {current.hasPdf && <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void downloadPdf()}>Descargar PDF</button>}
-        {canManage && !closed && <button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void deliver()}>Entregar orden</button>}
-        {isAdmin && !closed && <button type="button" className="textButton danger" disabled={pending} onClick={() => void cancel()}>Cancelar orden</button>}
-      </div>
-      {isAdmin && !closed && <label className="field"><span className="fieldLabel">Motivo de cancelación</span><input className="selectInput" maxLength={280} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Describe el motivo" /></label>}
-      {current.cancelledAt && <p className="hint">Cancelada el {stamp(current.cancelledAt)}: {current.cancelReason}</p>}
-      <p className="hint">Cotización guardada: {money.format(Number(current.subtotal))} + IVA {money.format(Number(current.tax))} = {money.format(Number(current.total))}. Estado: {ORDER_STATUS_LABELS[current.status]}.</p>
-    </section>
+    {tab === 'cotizacion' && <div className="orderPanel">
+      <section className="orderSection orderSectionFirst"><h3>Refacciones y cotización</h3>
+        <table className="dataTable quoteTable"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th>{canManage && !closed && <th></th>}</tr></thead><tbody>
+          {quote.map((line, index) => <tr key={index}><td><input className="selectInput" value={line.description} disabled={!canManage || closed} maxLength={200} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} /></td><td><input className="selectInput" type="number" min={1} max={999} value={line.quantity} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, quantity: Number(event.target.value) } : row))} /></td><td><input className="selectInput" type="number" min={0} step="0.01" value={line.unitPrice} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, unitPrice: Number(event.target.value) } : row))} /></td><td className="alignRight">{money.format((line.quantity || 0) * (line.unitPrice || 0))}</td>{canManage && !closed && <td className="rowActions"><button type="button" className="iconAction danger" title="Quitar refacción" aria-label="Quitar refacción" onClick={() => setQuote(quote.filter((_, i) => i !== index))}><Icon name="close" size={16} /></button></td>}</tr>)}
+          {!quote.length && <tr><td colSpan={canManage && !closed ? 5 : 4} className="hint">Aún no hay refacciones capturadas.</td></tr>}
+        </tbody></table>
+        {canManage && !closed && <div className="orderActions"><button type="button" className="textButton" onClick={() => setQuote([...quote, { description: '', quantity: 1, unitPrice: 0 }])}><Icon name="plus" size={16} /> Agregar refacción</button></div>}
+        <div className="orderTotals"><span>Subtotal: <strong>{money.format(quoteTotals)}</strong></span><span>IVA (16%): <strong>{money.format(quoteTax)}</strong></span><span>Total: <strong>{money.format(quoteTotals + quoteTax)}</strong></span></div>
+        {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveQuote()}>Guardar cotización</button><button type="button" className="primaryButton" disabled={pending || current.status !== 'EN_DIAGNOSTICO'} onClick={() => void confirmQuote()}>Confirmar cotización</button></div>}
+        <p className="hint">Cotización registrada: {money.format(Number(current.subtotal))} + IVA {money.format(Number(current.tax))} = <strong>{money.format(Number(current.total))}</strong>.</p>
+      </section>
+    </div>}
+
+    {tab === 'cierre' && <div className="orderPanel">
+      <section className="orderSection orderSectionFirst"><h3>Firmas</h3>
+        {canManage && !closed ? <div className="formRow">
+          <SignaturePad label={current.hasClientSignature ? 'Firma del cliente (ya registrada)' : 'Firma del cliente'} value={clientSignature} onChange={setClientSignature} />
+          <SignaturePad label={current.hasBusinessSignature ? 'Firma del negocio (ya registrada)' : 'Firma del negocio'} value={businessSignature} onChange={setBusinessSignature} />
+        </div> : <div className="signatureStatus">
+          <span>Cliente: {current.hasClientSignature ? 'firmada' : 'pendiente'}</span>
+          <span>Negocio: {current.hasBusinessSignature ? 'firmada' : 'pendiente'}</span>
+        </div>}
+        {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending || (!clientSignature && !businessSignature)} onClick={() => void saveSignatures()}>Guardar firmas</button></div>}
+      </section>
+
+      <section className="orderSection"><h3>Entrega del vehículo</h3>
+        <div className="formRow">
+          <label className="field"><span className="fieldLabel">Fecha de salida</span><input className="selectInput" type="date" min={entryDate} value={exitDate} disabled={!canManage || closed} onChange={(event) => setExitDate(event.target.value)} /></label>
+          {canManage && !closed && <div className="inlineActions"><button type="button" className="primaryButton" disabled={pending} onClick={() => void deliver()}>Entregar orden</button></div>}
+        </div>
+        {current.deliveredAt && <p className="hint">Entregada el {stamp(current.deliveredAt)}.</p>}
+      </section>
+
+      {isAdmin && !closed && <section className="orderSection"><h3>Cancelación</h3>
+        <label className="field"><span className="fieldLabel">Motivo de cancelación</span><input className="selectInput" maxLength={280} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Describe el motivo" /></label>
+        <div className="orderActions"><button type="button" className="textButton danger" disabled={pending || !cancelReason.trim()} onClick={() => void cancel()}>Cancelar orden</button></div>
+      </section>}
+
+      {(current.cancelledAt || closed) && <section className="orderSection"><h3>Registro de cierre</h3>
+        {current.deliveredAt && <p className="hint">Entrega: {stamp(current.deliveredAt)}.</p>}
+        {current.cancelledAt && <p className="hint">Cancelación: {stamp(current.cancelledAt)}. Motivo: {current.cancelReason}</p>}
+        <p className="hint">Estado final: {ORDER_STATUS_LABELS[current.status]}.</p>
+      </section>}
+    </div>}
   </section></div>;
 }

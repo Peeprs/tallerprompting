@@ -1,7 +1,7 @@
 // Actor: ADMINISTRADOR y RECEPCIONISTA gestionan; MECANICO consulta las asignadas.
-// Sección de órdenes de taller. Técnica: paginación validada, filtro por estado y detalle modal.
+// Sección de órdenes de taller. Técnica: paginación validada, filtro por estado, acciones explícitas y detalle modal.
 import { useEffect, useState } from 'react';
-import { ORDER_STATUS_LABELS, ordersApi, type OrderPage, type OrderRow, type OrderStatus } from '../api/ordersApi';
+import { ORDER_STATUS_LABELS, ordersApi, saveBlob, type OrderPage, type OrderRow, type OrderStatus } from '../api/ordersApi';
 import type { Notice } from '../types';
 import { isValidPage } from '../utils/validation';
 import { Icon } from './Icon';
@@ -13,13 +13,21 @@ const statuses: OrderStatus[] = ['RECIBIDA', 'EN_DIAGNOSTICO', 'COTIZADA', 'ENTR
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 const shortDate = (value: string | null) => (value ? new Date(`${value}T00:00:00`).toLocaleDateString('es-MX') : 'Pendiente');
 
-export function OrdersSection({ roles, username, onNotice }: { roles: string[]; username: string; onNotice: (notice: Notice) => void }) {
+interface Props {
+  roles: string[];
+  username: string;
+  onNotice: (notice: Notice) => void;
+  onAssignRoles?: () => void;
+}
+
+export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Props) {
   const [page, setPage] = useState<OrderPage | null>(null);
   const [current, setCurrent] = useState(1);
   const [status, setStatus] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [selected, setSelected] = useState<OrderRow | null>(null);
   const [pending, setPending] = useState(false);
+  const [pdfPending, setPdfPending] = useState<string | null>(null);
 
   const canManage = roles.includes('ADMINISTRADOR') || roles.includes('RECEPCIONISTA');
 
@@ -42,6 +50,18 @@ export function OrdersSection({ roles, username, onNotice }: { roles: string[]; 
   const reload = (target = current) => { void load(Math.max(1, target)); };
   const refresh = (updated: OrderRow) => { setSelected(updated); reload(current); };
 
+  // Genera y descarga el PDF desde la fila. Actor: ADMINISTRADOR o RECEPCIONISTA.
+  const generatePdf = async (order: OrderRow) => {
+    setPdfPending(order.id);
+    try {
+      saveBlob(await ordersApi.generatePdf(order.id), `orden-${order.folio}.pdf`);
+      onNotice({ kind: 'success', title: 'PDF generado', message: `El documento de ${order.folio} quedó descargado y en el histórico.` });
+      reload(current);
+    } catch {
+      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Revisa la sesión e intenta de nuevo.' });
+    } finally { setPdfPending(null); }
+  };
+
   const orders = page?.content ?? [];
   const totalPages = page?.totalPages ?? 0;
   const totalElements = page?.totalElements ?? 0;
@@ -63,13 +83,16 @@ export function OrdersSection({ roles, username, onNotice }: { roles: string[]; 
           <td>{shortDate(order.entryDate)}</td>
           <td>{order.responsibleName ?? 'Sin asignar'}</td>
           <td>{money.format(Number(order.total))}</td>
-          <td className="rowActions"><button type="button" className="iconAction" title="Ver orden" aria-label={`Ver orden ${order.folio}`} onClick={() => setSelected(order)}><Icon name="eye" size={17} /></button></td>
+          <td className="rowActions">
+            <button type="button" className="rowAction" title="Abrir orden" onClick={() => setSelected(order)}><Icon name="eye" size={16} /> Abrir</button>
+            {canManage && <button type="button" className="rowAction primary" title="Generar PDF" disabled={pdfPending === order.id} onClick={() => void generatePdf(order)}><Icon name="file" size={16} /> {pdfPending === order.id ? 'Generando…' : 'PDF'}</button>}
+          </td>
         </tr>)}
       </tbody></table>
       {!orders.length && !pending && <p className="hint">Aún no hay órdenes registradas o asignadas a tu usuario.</p>}
       {pending && <p className="hint">Cargando órdenes…</p>}
       <Pager current={current} totalPages={totalPages} label="Paginación de órdenes" onPage={(number) => void load(number)} />
     </article>
-    {selected && <OrderDetail order={selected} roles={roles} username={username} onClose={() => setSelected(null)} onUpdate={refresh} onNotice={onNotice} />}
+    {selected && <OrderDetail order={selected} roles={roles} username={username} onClose={() => setSelected(null)} onUpdate={refresh} onNotice={onNotice} onAssignRoles={onAssignRoles} />}
   </section>;
 }

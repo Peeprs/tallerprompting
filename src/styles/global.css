@@ -229,3 +229,29 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .statusBadge.entregada { color: #226849; background: #dcefe4; }
 .statusBadge.cancelada { color: #a23535; background: #f6e2df; }
 @media (max-width: 700px) { .orderDialog, .orderDetail { width: min(100%, 100%); } .formRow { flex-direction: column; align-items: stretch; } }
+
+/* Detalle de orden por etapas y acciones de fila. */
+.orderDetail { width: min(100%, 1060px); }
+.orderHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+.orderHeader h2 { margin: 0 0 6px; }
+.orderHeaderActions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.orderHeaderActions .primaryButton, .orderHeaderActions .secondaryActionBtn { width: auto; min-height: 42px; margin-top: 0; padding: 9px 16px; }
+.orderTabs { display: flex; gap: 5px; margin: 0 0 22px; padding: 5px; background: #eaf1ee; border-radius: 10px; overflow-x: auto; }
+.orderTab { flex: 1 0 auto; min-height: 43px; padding: 8px 14px; color: #4b666b; font-size: 14px; font-weight: 700; background: transparent; border: 0; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.orderTab:hover { background: #dfeae6; }
+.orderTab.active { color: #163842; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
+.orderTab span { display: inline-grid; place-items: center; width: 21px; height: 21px; margin-right: 7px; color: #3f5d63; font-size: 12px; background: #d3e2dd; border-radius: 50%; }
+.orderTab.active span { color: #f9f8ef; background: #17636b; }
+.orderSectionFirst { padding-top: 0; border-top: 0; }
+.orderEmpty { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin: 0 0 18px; color: #6b531f; background: #fff7e8; border: 1px solid #ecd7a8; border-radius: 9px; }
+.orderEmpty strong { display: block; font-size: 14px; }
+.orderEmpty p { margin: 3px 0 0; font-size: 13px; line-height: 1.4; }
+.orderEmpty .secondaryActionBtn { width: auto; min-height: 38px; margin: 0 0 0 auto; padding: 8px 12px; white-space: nowrap; }
+.signatureStatus { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.signatureStatus span { padding: 9px 13px; color: #3f5d63; font-size: 13px; background: #eef4f1; border-radius: 8px; }
+.rowAction { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 10px; color: #17636b; font-size: 13px; font-weight: 700; background: #fff; border: 1px solid #c4d4d1; border-radius: 7px; cursor: pointer; }
+.rowAction:hover:not(:disabled) { background: #eaf1ee; }
+.rowAction.primary { color: #f9f8ef; background: #17636b; border-color: #17636b; }
+.rowAction.primary:hover:not(:disabled) { background: #0f5159; }
+.rowAction:disabled { opacity: .68; cursor: wait; }
+@media (max-width: 700px) { .orderHeader { flex-direction: column; } .orderHeaderActions { justify-content: flex-start; } .orderEmpty { flex-wrap: wrap; } .orderEmpty .secondaryActionBtn { margin-left: 0; } }
