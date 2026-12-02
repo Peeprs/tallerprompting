@@ -439,3 +439,15 @@ Compatibilidad:
 5. No hay pruebas automatizadas de observabilidad; la validación es build + pruebas de humo documentadas.
 6. El cambio a logs ECS altera el formato de consola; es configurable con `APP_LOG_FORMAT`.
 7. La instrumentación de agentes depende de que el agente invoque el wrapper; no se simula telemetría automática.
+
+## 13. Cambio posterior: exportación de la tabla de clientes
+
+La sección de clientes puede descargar un libro `.xlsx` con una tabla filtrable y encabezado fijo. Se recorren todas las páginas del endpoint existente (tamaño máximo permitido: 50); el servidor mantiene los permisos por sesión. El libro contiene nombre, medios de contacto, taller y estatus, igual que la tabla visible, y omite identificadores y documentos oficiales.
+
+| Área | Cambio | Observabilidad / privacidad |
+| --- | --- | --- |
+| Frontend | Botón `Exportar Excel` en `ClientsSection`; libro XLSX creado localmente sin dependencia adicional. | El archivo solo se genera tras una acción explícita del usuario. |
+| API | `recordsApi.listAllClients()` recorre páginas del listado actual. | No agrega endpoint ni modifica respuestas del backend. |
+| Telemetría | `clients.export.completed` y `clients.export.failed`. | Solo registra cantidad/formato o tipo genérico de error; no filas ni datos personales. |
+
+Validación de esta iteración: `npm run build` completó con éxito (`tsc -b` y Vite 8.3.2). No se hicieron pruebas manuales ni automatizadas en navegador.

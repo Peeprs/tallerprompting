@@ -6,6 +6,8 @@ import { CLIENT_PAGE_SIZE, recordsApi, type ClientItem, type ClientPage } from '
 import { workshopsApi, type StatusItem } from '../api/workshopsApi';
 import type { Notice } from '../types';
 import { isValidPage } from '../utils/validation';
+import { trackEvent } from '../telemetry';
+import { createClientsWorkbook } from '../utils/clientExcel';
 import { ClientDialog } from './ClientDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
@@ -19,6 +21,7 @@ export function ClientsSection({ canMutate, onNotice }: { canMutate: boolean; on
   const [confirmStatus, setConfirmStatus] = useState<{ client: ClientItem; code: 'ACTIVO' | 'BAJA' } | null>(null);
   const [statuses, setStatuses] = useState<StatusItem[]>([]);
   const [pending, setPending] = useState(false);
+  const [exportPending, setExportPending] = useState(false);
   const pageCache = useRef(new Map<number, ClientPage>());
 
   // Evicta el cache de paginas al mutar. Actor: sistema. Tecnica: invalidacion por evento, no por tiempo.
@@ -62,6 +65,28 @@ export function ClientsSection({ canMutate, onNotice }: { canMutate: boolean; on
     void loadPage(Math.max(1, target));
   };
 
+  // Exporta todas las páginas autorizadas a un libro XLSX. Actor: usuario con acceso a clientes.
+  const exportClients = async () => {
+    setExportPending(true);
+    try {
+      const allClients = await recordsApi.listAllClients();
+      const workbook = createClientsWorkbook(allClients);
+      const url = URL.createObjectURL(workbook);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `clientes-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      trackEvent('clients.export.completed', { 'clients.count': allClients.length, 'file.format': 'xlsx' });
+      onNotice({ kind: 'success', title: 'Exportación lista', message: `Se descargó el archivo Excel con ${allClients.length} clientes.` });
+    } catch {
+      trackEvent('clients.export.failed', { 'error.type': 'client_export_error' }, 'error');
+      onNotice({ kind: 'error', title: 'No se pudo exportar', message: 'Verifica tu sesión e intenta descargar el archivo nuevamente.' });
+    } finally {
+      setExportPending(false);
+    }
+  };
+
   // Da de baja o reactiva con el catalogo global. Actor: RECEPCIONISTA o ADMINISTRADOR.
   const changeStatus = async (client: ClientItem, code: 'ACTIVO' | 'BAJA') => {
     const statusId = statuses.find((item) => item.code === code)?.id;
@@ -93,7 +118,7 @@ export function ClientsSection({ canMutate, onNotice }: { canMutate: boolean; on
     {canMutate && (showForm || editing) && <ClientDialog initial={editing ?? undefined} onNotice={onNotice} onClose={() => { setShowForm(false); setEditing(null); }} onSaved={() => { setShowForm(false); setEditing(null); reload(editing ? current : 1); }} />}
     <article className="dataCard">
       <div className="tableHeader"><h3>Clientes registrados ({totalElements})</h3>
-        {totalPages > 0 && <p className="hint">Página {current} de {totalPages}</p>}</div>
+        <div className="clientTableTools">{totalPages > 0 && <p className="hint">Página {current} de {totalPages}</p>}<button type="button" className="exportButton" disabled={exportPending || pending || totalElements === 0} onClick={() => void exportClients()}>{exportPending ? 'Preparando Excel…' : 'Exportar Excel'}</button></div></div>
       <table className="dataTable"><thead><tr><th>Nombre del cliente</th><th>Medios de contacto</th><th>Taller registrado</th><th>Estatus</th>{canMutate && <th>Acciones</th>}</tr></thead><tbody>
         {clients.map((client) => {
           const principal = client.contacts.find((contact) => contact.primary) ?? client.contacts[0];

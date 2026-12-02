@@ -112,6 +112,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .tableHeader h3 { margin: 0; }
 .tableHeader .hint { margin: 0; }
 .clientTableTools { display: flex; align-items: center; gap: 12px; }
+.exportButton { min-height: 38px; padding: 8px 14px; color: #17636b; font-weight: 700; background: #fff; border: 1px solid #8aaba5; border-radius: 7px; }
+.exportButton:hover:not(:disabled) { background: #eaf1ee; }
+.exportButton:disabled { opacity: .65; cursor: wait; }
 .rowInactive td { opacity: .72; }
 .contactPrincipal { display: block; color: #25434b; font-weight: 700; }
 .contactSecondary { display: block; color: #65767a; font-size: 13px; }

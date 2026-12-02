@@ -137,6 +137,10 @@ X-Agent-Id: backend-doc
 | `performance.navigation` | `load` | `performance.ttfb_ms`, `performance.dom_content_loaded_ms`, `performance.load_ms` | info |
 | `performance.largest_contentful_paint` | LCP disponible | `performance.value_ms` | info |
 | `performance.first_input_delay` | FID disponible | `performance.value_ms` | info |
+| `clients.export.completed` | Descarga del XLSX de clientes completada | `clients.count`, `file.format` | info |
+| `clients.export.failed` | Falló la carga o generación del XLSX | `error.type` | error |
+
+Los eventos de exportación no incluyen nombres, contactos, talleres, documentos ni filas del archivo. La exportación usa el listado autorizado por sesión y solo informa la cantidad de filas y el formato.
 
 ### 7.2 Backend (implementado)
 

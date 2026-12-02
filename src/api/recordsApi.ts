@@ -35,6 +35,16 @@ export const recordsApi = {
   // Pagina validada de clientes. Actor: rol autorizado. Cache de paginas en memoria con eviccion al mutar.
   listClients: (page = 1, size = CLIENT_PAGE_SIZE, onlyActive = false) =>
     recordsRequest<ClientPage>(`clients?page=${page}&size=${size}&onlyActive=${onlyActive}`, { method: 'GET' }),
+  // Descarga lógica completa por páginas para exportaciones; el servidor conserva sus permisos.
+  listAllClients: async (): Promise<ClientItem[]> => {
+    const first = await recordsRequest<ClientPage>(`clients?page=1&size=50&onlyActive=false`, { method: 'GET' });
+    const clients = [...first.content];
+    for (let page = 2; page <= first.totalPages; page += 1) {
+      const next = await recordsRequest<ClientPage>(`clients?page=${page}&size=50&onlyActive=false`, { method: 'GET' });
+      clients.push(...next.content);
+    }
+    return clients;
+  },
   // Edita cliente. Actor: ADMINISTRADOR o RECEPCIONISTA. Id opaco en URL.
   updateClient: (id: string, body: ClientBody | Record<string, string | string[] | SecondaryContact[]>) => recordsRequest<ClientItem>(`clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   // Da de baja o reactiva con id del catalogo global. Actor: ADMINISTRADOR o RECEPCIONISTA.
