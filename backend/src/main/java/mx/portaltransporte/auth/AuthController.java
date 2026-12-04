@@ -30,10 +30,14 @@ public class AuthController {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.login(request));
   }
 
-  // Completa el reto TOTP y emite la cookie de sesión.
+  // Completa el reto de segundo factor y emite la cookie de sesión.
   @PostMapping("/login/verify")
-  public ResponseEntity<AuthDtos.LoginResponse> verifyLogin(@Valid @RequestBody AuthDtos.VerifyLoginRequest request) {
+  public ResponseEntity<?> verifyLogin(@Valid @RequestBody AuthDtos.VerifyLoginRequest request) {
     var result = service.verifyLogin(request);
+    if (result.retryCoordinates() != null) {
+      return ResponseEntity.unprocessableEntity().cacheControl(CacheControl.noStore())
+          .body(Map.of("coordinates", result.retryCoordinates()));
+    }
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
         .header(HttpHeaders.SET_COOKIE, buildCookie(result.rawSessionToken(), sessionProps.maxAgeSeconds()).toString())
         .body(result.response());

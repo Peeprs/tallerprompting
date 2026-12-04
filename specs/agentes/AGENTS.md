@@ -151,6 +151,9 @@
 | 23 | Selectores, evidencia y caché de catálogos | Búsqueda por teclado, arrastre de imágenes, disponibilidad de mecánicos y caché en memoria con invalidación por escritura. Flujo HTTP concurrente en 8083 y prueba de Deska con una consulta al volver al catálogo y cero recargas al editar un vehículo. Traza `dc9656068f92b9e72e96ec0722d44591`. | 🟢 |
 | 24 | Inicio de sesión con segundo factor | Configuración TOTP por QR en el primer acceso, migración V13, reto temporal y cookie solo tras verificar el código. Builds correctos, flujo HTTP en 8083 con MySQL aislado y pantalla de alta verificada en Deska. Traza `b44d0025f328f78a7cfd7d06b7bfafc6`. | 🟢 |
 | 25 | 2FA por defecto y alta inmediata | V14 agrega indicador con valor predeterminado falso. El registro abre el reto de configuración y el próximo acceso de cuentas anteriores solicita el QR. | 🟢 |
+| 26 | Tarjeta de Coordenadas | V15 agrega tarjeta cifrada y par asociado al reto. El API del espejo verificó registro, inscripción de cuenta previa, reintento y consumo concurrente. | 🟢 |
+| 27 | TOTP reservado y bloqueo | La variable de entorno selecciona una cuenta existente. El resto usa su propia tarjeta. El quinto fallo invalida el reto y bloquea la cuenta 15 minutos. | 🟢 |
+| 28 | Tarjeta como único segundo factor | V16 elimina el autenticador anterior. MCP Deska confirmó alta de 25 celdas, sesión solo después de verificar y bloqueo en el quinto fallo. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

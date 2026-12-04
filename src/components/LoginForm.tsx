@@ -15,36 +15,46 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
   const [pending, setPending] = useState(false);
   const [challenge, setChallenge] = useState<LoginChallenge | null>(initialChallenge);
   const [authenticatorCode, setAuthenticatorCode] = useState('');
+  const [secondCode, setSecondCode] = useState('');
   const [authenticatorError, setAuthenticatorError] = useState('');
 
   const restartLogin = () => {
     setChallenge(null);
     setAuthenticatorCode('');
+    setSecondCode('');
     setAuthenticatorError('');
   };
 
   const verifyAuthenticator = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!challenge || pending) return;
-    if (!/^[0-9]{6}$/.test(authenticatorCode)) {
-      setAuthenticatorError('Escribe los seis dígitos de tu aplicación autenticadora.');
+    const gridFormat = /^[A-Za-z0-9]{3}$/;
+    if (!gridFormat.test(authenticatorCode) || !gridFormat.test(secondCode)) {
+      setAuthenticatorError('Escribe tres caracteres por coordenada.');
       event.currentTarget.querySelector('input')?.focus();
       return;
     }
     setAuthenticatorError('');
     setPending(true);
     try {
-      const account = await authApi.verifyLogin(challenge.challengeToken, authenticatorCode);
-      onAuthenticated(account);
+      const result = await authApi.verifyLogin(challenge.challengeToken, authenticatorCode, secondCode);
+      if ('coordinates' in result) {
+        setChallenge({ ...challenge, coordinates: result.coordinates });
+        setAuthenticatorCode('');
+        setSecondCode('');
+        setAuthenticatorError('Los códigos no coinciden. Consulta el nuevo par de coordenadas.');
+        return;
+      }
+      onAuthenticated(result.account);
       onNotice({ kind: 'success', title: 'Acceso correcto', message: 'Tu sesión se ha iniciado de forma segura.' });
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      if (code === 'LOGIN_CHALLENGE_EXPIRED') {
+      if (code === 'ACCOUNT_LOCKED') {
         restartLogin();
-        onNotice({ kind: 'error', title: 'Verificación finalizada', message: 'Vuelve a ingresar tus credenciales. Si agotaste los intentos, espera 15 minutos.' });
-      } else if (code === 'INVALID_AUTHENTICATOR_CODE') {
-        setAuthenticatorError('El código no es válido o ya se usó. Escribe el siguiente código de tu aplicación.');
-        setAuthenticatorCode('');
+        onNotice({ kind: 'error', title: 'Cuenta bloqueada', message: 'Alcanzaste el límite de cinco intentos fallidos. Vuelve a intentarlo en 15 minutos.' });
+      } else if (code === 'LOGIN_CHALLENGE_EXPIRED') {
+        restartLogin();
+        onNotice({ kind: 'error', title: 'Verificación finalizada', message: 'El reto ya no es válido. Vuelve a ingresar tus credenciales.' });
       } else if (code === 'LOGIN_RATE_LIMITED') {
         setAuthenticatorError('Demasiados intentos. Espera un momento y vuelve a intentarlo.');
       } else {
@@ -67,6 +77,10 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
       setPassword('');
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
+      if (code === 'ACCOUNT_LOCKED') {
+        onNotice({ kind: 'error', title: 'Cuenta bloqueada', message: 'Espera 15 minutos antes de volver a intentar el acceso.' });
+        return;
+      }
       const network = code === 'NETWORK_UNAVAILABLE';
       const timeout = code === 'REQUEST_TIMEOUT';
       const session = code === 'SESSION_NOT_RESTORED';
@@ -80,21 +94,37 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
 
   if (challenge) return <div className="authCard">
     <header>
-      <h2>{challenge.setupQr ? 'Configura la verificación en dos pasos' : 'Verifica tu identidad'}</h2>
-      <p>{challenge.setupQr ? 'Escanea el QR con tu aplicación autenticadora y escribe el código que aparece.' : 'Escribe el código de tu aplicación autenticadora.'}</p>
+      <h2>Tarjeta de Coordenadas</h2>
+      <p>{challenge.card ? 'Guarda una copia de tu tarjeta y confirma las dos coordenadas indicadas. La tarjeta se muestra solo durante la configuración.' : 'Consulta tu tarjeta e ingresa los códigos solicitados.'}</p>
     </header>
-    {challenge.setupQr && <img src={challenge.setupQr} width={232} height={232} style={{ display: 'block', maxWidth: '100%', height: 'auto', marginInline: 'auto' }} alt="Código QR para configurar la aplicación autenticadora" />}
+    {challenge.card && <table className="coordinateCard" aria-label="Tarjeta de Coordenadas">
+      <thead><tr><td />{Array.from('ABCDE', column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
+      <tbody>{Array.from({ length: 5 }, (_, row) => <tr key={row}>
+        <th scope="row">{row + 1}</th>
+        {challenge.card?.slice(row * 5, (row + 1) * 5).map((value, column) => <td key={column}>{value}</td>)}
+      </tr>)}</tbody>
+    </table>}
     <form noValidate onSubmit={verifyAuthenticator}>
       <div className={`field ${authenticatorError ? 'hasError' : ''}`}>
-        <label htmlFor="authenticatorCode">Código de seis dígitos</label>
+        <label htmlFor="authenticatorCode">{challenge.coordinates[0]}</label>
         <div className="inputShell">
-          <input id="authenticatorCode" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-            value={authenticatorCode} onChange={(event) => setAuthenticatorCode(event.target.value.replace(/[^0-9]/g, ''))}
+          <input id="authenticatorCode" type="text"
+            autoComplete="off" maxLength={3}
+            value={authenticatorCode} onChange={(event) => setAuthenticatorCode(event.target.value.replace(/[^A-Za-z0-9]/g, ''))}
             aria-invalid={Boolean(authenticatorError)} aria-describedby={authenticatorError ? 'authenticatorError' : undefined}
             readOnly={pending} autoFocus />
         </div>
-        {authenticatorError && <small className="fieldError" id="authenticatorError" role="alert">{authenticatorError}</small>}
       </div>
+      <div className={`field ${authenticatorError ? 'hasError' : ''}`}>
+        <label htmlFor="secondCoordinateCode">{challenge.coordinates[1]}</label>
+        <div className="inputShell">
+          <input id="secondCoordinateCode" type="text" autoComplete="off" maxLength={3}
+            value={secondCode} onChange={(event) => setSecondCode(event.target.value.replace(/[^A-Za-z0-9]/g, ''))}
+            aria-invalid={Boolean(authenticatorError)} aria-describedby={authenticatorError ? 'authenticatorError' : undefined}
+            readOnly={pending} />
+        </div>
+      </div>
+      {authenticatorError && <small className="fieldError" id="authenticatorError" role="alert">{authenticatorError}</small>}
       <button className="primaryButton fullWidth" disabled={pending}>{pending ? 'Verificando…' : 'Verificar código'}</button>
       <button type="button" className="textButton" disabled={pending} onClick={restartLogin}>Volver al inicio de sesión</button>
     </form>

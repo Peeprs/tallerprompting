@@ -19,12 +19,12 @@ public class UserAccount {
     @Enumerated(EnumType.STRING) @Column(nullable = false) private UserStatus status = UserStatus.PENDING;
     @Column(name = "failed_attempts", nullable = false) private int failedAttempts;
     @Column(name = "locked_until") private Instant lockedUntil;
-    @Column(name = "totp_ciphertext", length = 128) private byte[] totpCiphertext;
-    @JdbcTypeCode(Types.BINARY) @Column(name = "totp_nonce", length = 12) private byte[] totpNonce;
-    @Column(name = "totp_enabled", nullable = false) private boolean totpEnabled;
-    @Column(name = "totp_last_step") private Long totpLastStep;
     @JdbcTypeCode(Types.CHAR) @Column(name = "login_challenge_hash", length = 64) private String loginChallengeHash;
     @Column(name = "login_challenge_expires_at") private Instant loginChallengeExpiresAt;
+    @Column(name = "grid_ciphertext", length = 256) private byte[] gridCiphertext;
+    @JdbcTypeCode(Types.BINARY) @Column(name = "grid_nonce", length = 12) private byte[] gridNonce;
+    @Column(name = "grid_confirmed", nullable = false) private boolean gridConfirmed;
+    @Column(name = "grid_challenge_pair") private Integer gridChallengePair;
     @ManyToMany(fetch = FetchType.EAGER) @JoinTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"), inverseJoinColumns = @JoinColumn(name = "role_id")) private Set<Role> roles = new HashSet<>();
     protected UserAccount() { }
     public UserAccount(String username, String emailLookup, byte[] emailCiphertext, byte[] emailNonce, String passwordHash, Role role) { this.id = UuidV7.next(); this.username = username; this.emailLookup = emailLookup; this.emailCiphertext = emailCiphertext; this.emailNonce = emailNonce; this.passwordHash = passwordHash; this.roles.add(role); }
@@ -38,16 +38,6 @@ public class UserAccount {
         clearLoginChallenge();
     }
 
-    public boolean hasTotp() { return totpEnabled; }
-    public long lastTotpStep() { return hasTotp() ? totpLastStep : -1; }
-    public byte[] totpCiphertext() { return totpCiphertext; }
-    public byte[] totpNonce() { return totpNonce; }
-
-    public void prepareTotp(byte[] ciphertext, byte[] nonce) {
-        totpCiphertext = ciphertext;
-        totpNonce = nonce;
-    }
-
     public void beginLoginChallenge(String hash, Instant expiresAt) {
         loginChallengeHash = hash;
         loginChallengeExpiresAt = expiresAt;
@@ -57,13 +47,21 @@ public class UserAccount {
         return hash.equals(loginChallengeHash) && loginChallengeExpiresAt.isAfter(now);
     }
 
-    public void acceptTotp(long step) {
-        totpLastStep = step;
-        totpEnabled = true;
-        clearLoginChallenge();
+    public boolean hasCoordinateCard() { return gridConfirmed; }
+    public byte[] gridCiphertext() { return gridCiphertext; }
+    public byte[] gridNonce() { return gridNonce; }
+    public Integer gridChallengePair() { return gridChallengePair; }
+
+    public void prepareCoordinateCard(byte[] ciphertext, byte[] nonce) {
+        gridCiphertext = ciphertext;
+        gridNonce = nonce;
     }
 
+    public void setGridChallengePair(Integer pair) { gridChallengePair = pair; }
+    public void confirmCoordinateCard() { gridConfirmed = true; }
+
     public void clearLoginChallenge() {
+        gridChallengePair = null;
         loginChallengeHash = null;
         loginChallengeExpiresAt = null;
     }

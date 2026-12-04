@@ -307,3 +307,21 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .imageDropzone > .dropzone:disabled { opacity: .65; cursor: default; }
 .workshopPhotoPreview, .orderFileList { display: grid; gap: 6px; justify-items: start; }
 .orderFileList .hint { overflow-wrap: anywhere; }
+
+.coordinateCard {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 1rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.coordinateCard th,
+.coordinateCard td {
+  border: 1px solid currentColor;
+  padding: .35rem .2rem;
+}
+
+.coordinateCard tbody td {
+  font-family: ui-monospace, monospace;
+}

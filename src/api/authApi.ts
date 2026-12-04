@@ -5,37 +5,47 @@ import type { AuthResponse } from '../types';
 import { fetchWithTimeout } from './http';
 
 // Ejecuta POST JSON con cookie incluida. Tecnica: centraliza red y error de red.
-const request = async <T>(path: string, body: Record<string, string>, errors?: Partial<Record<number, string>>): Promise<T> => {
-  const response = await fetchWithTimeout(`/api/v1/${path}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body)
-  });
+const post = (path: string, body: Record<string, string>) => fetchWithTimeout(`/api/v1/${path}`, {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  body: JSON.stringify(body)
+});
+
+const request = async <T>(path: string, body: Record<string, string>): Promise<T> => {
+  const response = await post(path, body);
   if (response.status === 204) return undefined as T;
   if (!response.ok) {
+    if (response.status === 423) throw new Error('ACCOUNT_LOCKED');
     const payload = await response.json().catch(() => ({}));
-    throw new Error(errors?.[response.status] ?? payload.code ?? 'REQUEST_FAILED');
+    throw new Error(payload.code ?? 'REQUEST_FAILED');
   }
   return response.json() as Promise<T>;
 };
 
 // Respuesta de solicitud de recuperacion. Tecnica: devToken solo existe en desarrollo.
-export interface LoginChallenge { challengeToken: string; setupQr: string | null }
+export interface LoginChallenge { challengeToken: string; coordinates: [string, string]; card: string[] | null }
 
 interface RecoveryRequestResponse { devToken?: string }
 
 // Endpoints de autenticacion. Tecnica: sin ids ni tokens en URL.
 export const authApi = {
   login: (identifier: string, password: string) => request<LoginChallenge>('auth/login', { identifier, password }),
-  verifyLogin: async (challengeToken: string, code: string): Promise<AuthResponse> => {
-    const account = await request<AuthResponse>('auth/login/verify', { challengeToken, code }, {
-      410: 'LOGIN_CHALLENGE_EXPIRED',
-      422: 'INVALID_AUTHENTICATOR_CODE',
-      429: 'LOGIN_RATE_LIMITED'
-    });
+  verifyLogin: async (challengeToken: string, code: string, secondCode: string):
+    Promise<{ account: AuthResponse } | { coordinates: [string, string] }> => {
+    const response = await post('auth/login/verify', { challengeToken, code, secondCode });
+    if (response.status === 423) throw new Error('ACCOUNT_LOCKED');
+    if (response.status === 410) throw new Error('LOGIN_CHALLENGE_EXPIRED');
+    if (response.status === 429) throw new Error('LOGIN_RATE_LIMITED');
+    if (response.status === 422) {
+      const retry = await response.json();
+      if (retry.coordinates) return { coordinates: retry.coordinates };
+      throw new Error('REQUEST_FAILED');
+    }
+    if (!response.ok) throw new Error('REQUEST_FAILED');
+    const account = await response.json() as AuthResponse;
     clearCatalogCache();
-    return account;
+    return { account };
   },
   logout: async () => { await request<void>('auth/logout', {}); clearCatalogCache(); },
   // Recupera la sesion vigente desde la cookie HttpOnly. Actor: usuario con cuenta.

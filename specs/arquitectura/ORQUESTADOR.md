@@ -294,3 +294,14 @@ La tabla final de fases debe incluir una columna o fila de trazabilidad con el `
 El frontend y el backend requieren despliegue coordinado por el cambio de contrato de `/login`. Las sesiones previas siguen su vigencia habitual hasta que la cuenta confirma la configuración, momento en que se revocan. Cambiar la contraseña cancela el reto pendiente y conserva el segundo factor.
 
 El registro ahora responde `201 Created` con el reto y el QR. V14 define `totp_enabled DEFAULT FALSE` y conserva como activadas las cuentas con un código ya confirmado.
+
+
+## 15. Tarjeta de Coordenadas
+
+| Regla | Descripción de lo que se hizo | Estado |
+| --- | --- | --- |
+| REQ-AUTH-GRID · Alta y validación de dos coordenadas | V15 agrega la tarjeta cifrada, el estado de confirmación y el par asociado al reto. El registro y el primer acceso de una cuenta sin 2FA muestran la tarjeta. Un error devuelve 422 con un par nuevo. La sesión se emite tras validar ambos valores. V16 elimina el autenticador anterior y deja la tarjeta como único segundo factor. El quinto fallo combinado de contraseña o segundo factor bloquea la cuenta durante 15 minutos. Generar un reto nuevo no reinicia los intentos. | 🟢 |
+
+Evidencia: Maven package, npm build y API del espejo 8083 con MySQL aislado. Traza de la tarea `41245effbb598b1d29a4951bc4fd3887`, traza HTTP `bfe092588781874ff66e102b8e8dc545`.
+
+MCP Deska verificó tarjeta de 25 celdas, sesión 401 antes de validar, sesión 200 después y bloqueo sin sesión en el quinto fallo. Traza de tarea `00fbade262a7708f47eea4fe2a0e772d`.
