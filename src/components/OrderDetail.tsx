@@ -332,18 +332,17 @@ export function OrderDetail({ order, initialTab = 'ingreso', roles, username, on
           <li className={current.items.length ? 'done' : ''}><Icon name={current.items.length ? 'check' : 'close'} size={15} /> Al menos una refacción</li>
           <li className={current.evidence.length ? 'done' : ''}><Icon name={current.evidence.length ? 'check' : 'close'} size={15} /> Al menos una evidencia</li>
           <li className={current.diagnosis?.trim() ? 'done' : ''}><Icon name={current.diagnosis?.trim() ? 'check' : 'close'} size={15} /> Dictamen del experto</li>
-          <li className={current.hasClientSignature ? 'done' : ''}><Icon name={current.hasClientSignature ? 'check' : 'close'} size={15} /> Firma del cliente</li>
-          <li className={current.hasBusinessSignature ? 'done' : ''}><Icon name={current.hasBusinessSignature ? 'check' : 'close'} size={15} /> Firma del negocio</li>
         </ul>
       </section>}
 
-      <section className="orderSection"><h3>Firmas</h3>
+      <section className="orderSection"><h3>Firmas digitales opcionales</h3>
+        <p className="hint">Puedes imprimir el PDF y firmarlo en papel. El documento reserva un espacio para cada firma que falte.</p>
         {canManage && !closed ? <div className="formRow">
           <SignaturePad label={current.hasClientSignature ? 'Firma del cliente (ya registrada)' : 'Firma del cliente'} value={clientSignature} onChange={setClientSignature} />
           <SignaturePad label={current.hasBusinessSignature ? 'Firma del negocio (ya registrada)' : 'Firma del negocio'} value={businessSignature} onChange={setBusinessSignature} />
         </div> : <div className="signatureStatus">
-          <span>Cliente: {current.hasClientSignature ? 'firmada' : 'pendiente'}</span>
-          <span>Negocio: {current.hasBusinessSignature ? 'firmada' : 'pendiente'}</span>
+          <span>Cliente: {current.hasClientSignature ? 'firma digital registrada' : 'espacio para firma en papel'}</span>
+          <span>Negocio: {current.hasBusinessSignature ? 'firma digital registrada' : 'espacio para firma en papel'}</span>
         </div>}
         {canManage && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending || (!clientSignature && !businessSignature)} onClick={() => void saveSignatures()}>Guardar firmas</button></div>}
       </section>

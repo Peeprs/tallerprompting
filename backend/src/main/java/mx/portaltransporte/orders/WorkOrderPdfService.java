@@ -101,9 +101,24 @@ public class WorkOrderPdfService {
   private void cell(PdfPTable table, String value, int alignment, int colspan) { PdfPCell cell = new PdfPCell(new Phrase(value, body)); cell.setHorizontalAlignment(alignment); cell.setPadding(4); cell.setColspan(colspan); table.addCell(cell); }
   private void totalRow(PdfPTable table, String label, String value) { table.addCell(new PdfPCell(new Phrase(label, body))); PdfPCell cell = new PdfPCell(new Phrase(value, body)); cell.setHorizontalAlignment(Element.ALIGN_RIGHT); table.addCell(cell); }
   private PdfPCell signatureCell(String label, byte[] image) {
-    PdfPCell cell = new PdfPCell(); cell.setPadding(6); cell.setMinimumHeight(60);
-    if (image != null && image.length > 0) { try { Image signature = Image.getInstance(image); signature.scaleToFit(150, 50); cell.addElement(signature); } catch (Exception ignored) { } }
-    cell.addElement(new Paragraph(label, small)); cell.setVerticalAlignment(Element.ALIGN_BOTTOM); return cell;
+    PdfPCell cell = new PdfPCell();
+    cell.setPadding(6);
+    cell.setMinimumHeight(76);
+    boolean hasDigitalSignature = false;
+    if (image != null && image.length > 0) {
+      try {
+        Image signature = Image.getInstance(image);
+        signature.scaleToFit(150, 50);
+        cell.addElement(signature);
+        hasDigitalSignature = true;
+      } catch (Exception ignored) {
+        // Las firmas antiguas ilegibles conservan el espacio para firmar en papel.
+      }
+    }
+    if (!hasDigitalSignature) cell.addElement(new Paragraph("________________________________", small));
+    cell.addElement(new Paragraph(hasDigitalSignature ? label : label + " (en papel)", small));
+    cell.setVerticalAlignment(Element.ALIGN_BOTTOM);
+    return cell;
   }
   private String money(BigDecimal value) { return "$" + String.format("%,.2f", value); }
   private String statusLabel(String status) {

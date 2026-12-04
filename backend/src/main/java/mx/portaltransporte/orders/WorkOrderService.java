@@ -250,14 +250,13 @@ public class WorkOrderService {
     return pdf;
   }
 
-  // Exige cotizacion confirmada, refacciones, evidencia, dictamen y firmas. Actor: sistema.
+  // Exige cotizacion confirmada, refacciones, evidencia y dictamen. Actor: sistema.
   private void requirePdfReady(WorkOrder order, List<WorkOrderItem> rows, List<WorkOrderEvidence> photos) {
     if (!WorkOrderPolicy.STATUS_QUOTED.equals(order.getStatus()) && !WorkOrderPolicy.STATUS_DELIVERED.equals(order.getStatus()))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Quote must be confirmed before generating the PDF");
     if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one spare part is required");
     if (photos.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "At least one evidence photo is required");
     if (order.getDiagnosis() == null || order.getDiagnosis().isBlank()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Diagnosis is required");
-    if (order.getClientSignature() == null || order.getBusinessSignature() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Client and business signatures are required");
   }
 
   // Descarga el PDF almacenado. Actor: rol con visibilidad sobre la orden.

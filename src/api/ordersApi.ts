@@ -168,7 +168,5 @@ export function pdfReadiness(order: OrderRow): { ready: boolean; missing: string
   if (!order.items.length) missing.push('Al menos una refacción');
   if (!order.evidence.length) missing.push('Al menos una evidencia');
   if (!order.diagnosis?.trim()) missing.push('Dictamen del experto');
-  if (!order.hasClientSignature) missing.push('Firma del cliente');
-  if (!order.hasBusinessSignature) missing.push('Firma del negocio');
   return { ready: missing.length === 0, missing };
 }

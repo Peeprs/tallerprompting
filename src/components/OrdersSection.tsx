@@ -100,7 +100,7 @@ export function OrdersSection({ roles, username, onNotice, onAssignRoles }: Prop
       onNotice({ kind: 'success', title: 'PDF generado', message: `El documento de ${order.folio} quedó descargado y en el histórico.` });
       setPage((previous) => previous && { ...previous, content: previous.content.map((row) => row.id === order.id ? { ...row, hasPdf: true } : row) });
     } catch {
-      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Completa refacciones, diagnóstico y firmas antes de reintentar.' });
+      onNotice({ kind: 'error', title: 'No se pudo generar', message: 'Verifica que la cotización esté confirmada y que tenga refacciones, evidencia y diagnóstico.' });
     } finally { setPdfPending(null); }
   };
 

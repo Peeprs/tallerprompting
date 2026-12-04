@@ -316,3 +316,7 @@ MCP Deska verificó tarjeta de 25 celdas, sesión 401 antes de validar, sesión 
 Evidencia: Maven package y npm build; API en 8083 con MySQL aislado y prueba MCP en Deska. Traza de tarea `655c7c4571e415b6964e171f2f507d6a`, HTTP `a90e4f21d2866776c145f75d3719d515`.
 
 Las cuentas con tarjeta y sin llave ven la opción de configurarla directamente en el selector. El formulario reúne el archivo .key y las coordenadas actuales. MCP Deska verificó el selector, el rechazo de .txt, el estado visual al arrastrar y el acceso posterior. Traza `1a40703b824cf7d8bdb03eac5b5d9490`.
+
+## 17. Firmas de la orden para impresión
+
+Las firmas digitales son opcionales. El PDF se puede emitir con la cotización confirmada, al menos una refacción, evidencia y dictamen. Cada firma digital registrada aparece en el documento y cada firma faltante reserva su espacio para firmar en papel.
