@@ -19,10 +19,26 @@ public class AuthController {
   private final RecoveryProperties recoveryProps;
   // Guarda servicio y config de sesion. Actor: sistema. Tecnica: cookie desde env, no hardcodeada.
   public AuthController(AuthService service, SessionProperties sessionProps, RecoveryProperties recoveryProps) { this.service = service; this.sessionProps = sessionProps; this.recoveryProps = recoveryProps; }
-  // Registra visitante. Actor: visitante sin cuenta. Tecnica: 204 sin filtrar existencia.
-  @PostMapping("/register") @ResponseStatus(HttpStatus.NO_CONTENT) public void register(@Valid @RequestBody AuthDtos.RegisterRequest request) { service.register(request); }
-  // Autentica y emite cookie opaca. Actor: usuario registrado. Tecnica: Secure/SameSite desde propiedades.
-  @PostMapping("/login") public AuthDtos.LoginResponse login(@Valid @RequestBody AuthDtos.LoginRequest request, HttpServletResponse response) { var result=service.login(request); response.addHeader(HttpHeaders.SET_COOKIE,buildCookie(result.rawSessionToken(),sessionProps.maxAgeSeconds()).toString()); return result.response(); }
+  // Actor: visitante sin cuenta. El registro comienza la configuración de la app autenticadora.
+  @PostMapping("/register")
+  public ResponseEntity<AuthDtos.LoginChallenge> register(@Valid @RequestBody AuthDtos.RegisterRequest request) {
+    return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(service.register(request));
+  }
+  // Verifica la contraseña y devuelve un reto de segundo factor.
+  @PostMapping("/login")
+  public ResponseEntity<AuthDtos.LoginChallenge> login(@Valid @RequestBody AuthDtos.LoginRequest request) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.login(request));
+  }
+
+  // Completa el reto TOTP y emite la cookie de sesión.
+  @PostMapping("/login/verify")
+  public ResponseEntity<AuthDtos.LoginResponse> verifyLogin(@Valid @RequestBody AuthDtos.VerifyLoginRequest request) {
+    var result = service.verifyLogin(request);
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .header(HttpHeaders.SET_COOKIE, buildCookie(result.rawSessionToken(), sessionProps.maxAgeSeconds()).toString())
+        .body(result.response());
+  }
+
   // Restaura la sesión desde la cookie opaca. Actor: usuario con cuenta. Técnica: el servicio valida hash, vigencia y estado sin depender del SecurityContext.
   @GetMapping("/session") public ResponseEntity<AuthDtos.LoginResponse> session(HttpServletRequest request) {
     var response = service.currentSession(readSessionCookie(request));

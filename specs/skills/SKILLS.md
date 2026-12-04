@@ -267,3 +267,11 @@ Referencias consultadas el 11 de octubre de 2026. Los enlaces pueden mostrar una
 6. Proteger Actuator: salud pública solo si el despliegue lo requiere; métricas y detalles autenticados.
 7. Declarar la instrumentación realmente verificada. Si no se probó un exportador, no afirmar que las trazas llegan a un colector.
 
+
+
+## 14. Historial de autenticación
+
+| Regla | Descripción de lo que se hizo | Estado |
+| --- | --- | --- |
+| Verificar el segundo factor antes de crear la sesión | Reto de cinco minutos, secreto TOTP cifrado con AES-GCM, bloqueo por cuenta, consumo transaccional y rechazo de la reutilización del código. Flyway V13 y flujo HTTP verificados en MySQL aislado. | 🟢 |
+| Activar 2FA después de comprobar que el usuario posee el autenticador | V14 conserva altas confirmadas. El registro crea el reto inicial y confirma el indicador junto con la sesión. | 🟢 |

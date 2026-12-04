@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthResponse, Notice, Screen } from '../types';
-import { authApi } from '../api/authApi';
+import { authApi, type LoginChallenge } from '../api/authApi';
 import { AuthShell } from '../components/AuthShell';
 import { LoginForm, type LoginDesign } from '../components/LoginForm';
 import { RegisterForm } from '../components/RegisterForm';
@@ -26,6 +26,7 @@ export function App() {
     catch { /* La preferencia sigue activa durante la sesión de la página. */ }
   };
   const [screen, setScreen] = useState<Screen>('login');
+  const [registrationChallenge, setRegistrationChallenge] = useState<LoginChallenge | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [toast, setToast] = useState<Notice | null>(null);
   const [account, setAccount] = useState<AuthResponse | null>(null);
@@ -73,8 +74,8 @@ export function App() {
   if (account) return <><Workspace key={account.displayName} account={account} onNotice={showNotice} onLogout={() => void logout()} loggingOut={loggingOut} /><Toast notice={toast} /><NoticeModal notice={notice} onClose={() => setNotice(null)} /></>;
   return <>
     <AuthShell design={screen === 'login' ? loginDesign : 'classic'}>
-      {screen === 'login' && <LoginForm design={loginDesign} onDesignChange={changeLoginDesign} onNavigate={setScreen} onNotice={showNotice} onAuthenticated={setAccount} />}
-      {screen === 'register' && <RegisterForm onBack={() => { setNotice(null); setScreen('login'); }} onNotice={showNotice} />}
+      {screen === 'login' && <LoginForm initialChallenge={registrationChallenge} design={loginDesign} onDesignChange={changeLoginDesign} onNavigate={(next) => { setRegistrationChallenge(null); setScreen(next); }} onNotice={showNotice} onAuthenticated={(authenticated) => { setRegistrationChallenge(null); setAccount(authenticated); }} />}
+      {screen === 'register' && <RegisterForm onRegistered={(challenge) => { setRegistrationChallenge(challenge); setScreen('login'); }} onBack={() => { setNotice(null); setScreen('login'); }} onNotice={showNotice} />}
       {screen === 'recovery' && <RecoveryForm onBack={() => setScreen('login')} onNotice={showNotice} />}
     </AuthShell>
     <Toast notice={toast} />

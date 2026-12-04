@@ -21,15 +21,70 @@ import org.springframework.web.server.ResponseStatusException;
 @Observed(name = "service.auth")
 public class AuthService {
   private final UserAccountRepository users; private final RoleRepository roles; private final UserSessionRepository sessions; private final PasswordResetTokenRepository resets; private final PasswordEncoder encoder; private final CryptoService crypto; private final SecureRandom random = new SecureRandom();
+  private final TotpService totp;
   private final UserAccountFactory accountFactory = new UserAccountFactory();
   private final UserSessionFactory sessionFactory = new UserSessionFactory();
   private final PasswordResetTokenFactory resetFactory = new PasswordResetTokenFactory();
   // Guarda dependencias. Actor: sistema. Tecnica: inyeccion por constructor.
-  public AuthService(UserAccountRepository users, RoleRepository roles, UserSessionRepository sessions, PasswordResetTokenRepository resets, PasswordEncoder encoder, CryptoService crypto) { this.users=users; this.roles=roles; this.sessions=sessions; this.resets=resets; this.encoder=encoder; this.crypto=crypto; }
+  public AuthService(UserAccountRepository users, RoleRepository roles, UserSessionRepository sessions, PasswordResetTokenRepository resets, PasswordEncoder encoder, CryptoService crypto, TotpService totp) { this.users=users; this.roles=roles; this.sessions=sessions; this.resets=resets; this.encoder=encoder; this.crypto=crypto; this.totp=totp; }
   // Registra visitante como TRANSPORTISTA. Actor: visitante sin cuenta. Tecnica: Factory Method crea la cuenta con UUID v7.
-  public void register(AuthDtos.RegisterRequest request) { validateEmail(request.email()); validatePassword(request.password()); String lookup=crypto.lookup(request.email()); if(users.findByUsername(request.username().trim()).isPresent() || users.findByEmailLookup(lookup).isPresent()) throw conflict(); Role role=roles.findByName(RolePolicy.TRANSPORTISTA).orElseThrow(() -> new IllegalStateException("Initial roles are absent")); var encrypted=crypto.encrypt(request.email().trim().toLowerCase(Locale.ROOT)); var user=accountFactory.create(new UserAccountFactory.AccountParams(request.username().trim(),lookup,encrypted.value(),encrypted.nonce(),encoder.encode(request.password()),role)); user.activate(); users.save(user); }
-  // Inicia sesion y crea cookie opaca. Actor: usuario registrado. Tecnica: solo guarda hash SHA-256 del token.
-  public LoginResult login(AuthDtos.LoginRequest request) { UserAccount user = findByIdentifier(request.identifier()).orElseThrow(this::unauthorized); if (user.getStatus()!=UserStatus.ACTIVE || user.isLocked() || !encoder.matches(request.password(),user.getPasswordHash())) { user.recordFailedAttempt(); users.save(user); throw unauthorized(); } user.recordSuccessfulLogin(); String raw=randomToken(); sessions.save(sessionFactory.create(new UserSessionFactory.SessionParams(user,crypto.sha256(raw)))); return new LoginResult(raw,new AuthDtos.LoginResponse(user.getUsername(),user.getRoles().stream().map(role -> role.getName()).sorted().toList())); }
+  public AuthDtos.LoginChallenge register(AuthDtos.RegisterRequest request) { validateEmail(request.email()); validatePassword(request.password()); String lookup=crypto.lookup(request.email()); if(users.findByUsername(request.username().trim()).isPresent() || users.findByEmailLookup(lookup).isPresent()) throw conflict(); Role role=roles.findByName(RolePolicy.TRANSPORTISTA).orElseThrow(() -> new IllegalStateException("Initial roles are absent")); var encrypted=crypto.encrypt(request.email().trim().toLowerCase(Locale.ROOT)); var user=accountFactory.create(new UserAccountFactory.AccountParams(request.username().trim(),lookup,encrypted.value(),encrypted.nonce(),encoder.encode(request.password()),role)); user.activate(); return beginLoginChallenge(users.save(user)); }
+  // Actor: usuario registrado. La contraseña abre un reto, sin emitir una sesión.
+  @Transactional(noRollbackFor = ResponseStatusException.class)
+  public AuthDtos.LoginChallenge login(AuthDtos.LoginRequest request) {
+    UserAccount user = findByIdentifier(request.identifier()).orElseThrow(this::unauthorized);
+    if (user.getStatus() != UserStatus.ACTIVE || user.isLocked()) throw unauthorized();
+    if (!encoder.matches(request.password(), user.getPasswordHash())) {
+      user.recordFailedAttempt();
+      throw unauthorized();
+    }
+
+    return beginLoginChallenge(user);
+  }
+
+  private AuthDtos.LoginChallenge beginLoginChallenge(UserAccount user) {
+    String qr = null;
+    if (!user.hasTotp()) {
+      String secret = totp.generateSecret();
+      qr = totp.qrDataUrl(secret, user.getUsername());
+      var encrypted = crypto.encrypt(secret);
+      user.prepareTotp(encrypted.value(), encrypted.nonce());
+    }
+    String raw = randomToken();
+    user.beginLoginChallenge(crypto.sha256(raw), Instant.now().plusSeconds(AuthPolicy.LOGIN_CHALLENGE_SECONDS));
+    return new AuthDtos.LoginChallenge(raw, qr);
+  }
+
+  // Actor: usuario con reto vigente. El bloqueo de fila serializa el consumo del reto y del código.
+  @Transactional(noRollbackFor = ResponseStatusException.class)
+  public LoginResult verifyLogin(AuthDtos.VerifyLoginRequest request) {
+    String hash = crypto.sha256(request.challengeToken());
+    var expired = new ResponseStatusException(HttpStatus.GONE, "Login challenge expired");
+    UserAccount user = users.findByLoginChallengeHash(hash).orElseThrow(() -> expired);
+    Instant now = Instant.now();
+    if (!user.loginChallengeIsUsable(hash, now) || user.getStatus() != UserStatus.ACTIVE || user.isLocked()) {
+      throw expired;
+    }
+
+    String secret = crypto.decrypt(user.totpCiphertext(), user.totpNonce());
+    var step = totp.verify(secret, request.code(), now, user.lastTotpStep());
+    if (step.isEmpty()) {
+      user.recordFailedAttempt();
+      if (user.isLocked()) {
+        user.clearLoginChallenge();
+        throw expired;
+      }
+      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid authenticator code");
+    }
+
+    if (!user.hasTotp()) sessions.revokeActiveForUser(user.getId(), now);
+    user.acceptTotp(step.getAsLong());
+    user.recordSuccessfulLogin();
+    String raw = randomToken();
+    sessions.save(sessionFactory.create(new UserSessionFactory.SessionParams(user, crypto.sha256(raw))));
+    return new LoginResult(raw, new AuthDtos.LoginResponse(user.getUsername(),
+        user.getRoles().stream().map(Role::getName).sorted().toList()));
+  }
   // Recupera la cuenta de una sesion autenticada. Actor: usuario con cookie vigente.
   public AuthDtos.LoginResponse currentSession(String rawToken) { if(rawToken==null||rawToken.isBlank()) throw unauthorized(); UserSession session=sessions.findUsableByTokenHash(crypto.sha256(rawToken),Instant.now()).orElseThrow(this::unauthorized); UserAccount user=session.getUser(); if(user.getStatus()!=UserStatus.ACTIVE||user.isLocked()) throw unauthorized(); return new AuthDtos.LoginResponse(user.getUsername(),user.getRoles().stream().map(Role::getName).sorted().toList()); }
   // Revoca la sesion al cerrar. Actor: usuario autenticado. Tecnica: marca revoked para invalidar cookie robada.
@@ -39,9 +94,9 @@ public class AuthService {
   public Optional<String> requestRecovery(AuthDtos.RecoveryRequest request) { validateEmail(request.email()); Optional<UserAccount> target = users.findByEmailLookup(crypto.lookup(request.email())); if (target.isEmpty()) return Optional.empty(); String raw=randomToken(); resets.save(resetFactory.create(new PasswordResetTokenFactory.ResetParams(target.get(),crypto.sha256(raw)))); return Optional.of(raw); }
   // Cambia la contrasena con token usable. Actor: usuario con token de correo. Tecnica: consume el token de un solo uso.
   // Tambien desbloquea la cuenta. Tecnica: el token de correo prueba titularidad como un login exitoso.
-  public void reset(AuthDtos.ResetRequest request) { validatePassword(request.password()); PasswordResetToken reset=resets.findByTokenHash(crypto.sha256(request.token())).filter(PasswordResetToken::isUsable).orElseThrow(this::unauthorized); reset.getUser().changePassword(encoder.encode(request.password())); reset.getUser().recordSuccessfulLogin(); reset.consume(); }
+  public void reset(AuthDtos.ResetRequest request) { validatePassword(request.password()); PasswordResetToken reset=resets.findByTokenHash(crypto.sha256(request.token())).filter(PasswordResetToken::isUsable).orElseThrow(this::unauthorized); UserAccount user=users.findForAssignment(reset.getUser().getId()).orElseThrow(this::unauthorized); user.changePassword(encoder.encode(request.password())); user.recordSuccessfulLogin(); reset.consume(); }
   // Busca por usuario o correo. Actor: sistema. Tecnica: usa lookup HMAC para correo cifrado.
-  private Optional<UserAccount> findByIdentifier(String input) { return input.contains("@") ? users.findByEmailLookup(crypto.lookup(input)) : users.findByUsername(input.trim()); }
+  private Optional<UserAccount> findByIdentifier(String input) { return input.contains("@") ? users.findForLoginByEmailLookup(crypto.lookup(input)) : users.findForLoginByUsername(input.trim()); }
   // Valida dominio admitido. Actor: visitante. Tecnica: compara contra AuthPolicy centralizada.
   private void validateEmail(String email) { String[] pieces=email.trim().toLowerCase(Locale.ROOT).split("@",2); if(pieces.length!=2 || !AuthPolicy.ADMITTED_DOMAINS.contains(pieces[1])) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid email"); }
   // Valida fortaleza de clave. Actor: visitante/usuario. Tecnica: regex compartida con el frontend.

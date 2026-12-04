@@ -11,5 +11,6 @@ public final class AuthPolicy {
     public static final String PASSWORD_PATTERN = "(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{12,128}";
     // Tamano del token opaco de sesion/recuperacion. Tecnica: 32 bytes aleatorios en Base64Url.
     public static final int TOKEN_BYTES = 32;
+    static final long LOGIN_CHALLENGE_SECONDS = 300;
     private AuthPolicy() { }
 }

@@ -149,6 +149,8 @@
 | 21 | Asignación y traspaso desde detalle de orden | La selección inicial usa al usuario actual si también tiene `MECANICO`; errores de carga, falta de selección y estado no transferible se explican en pantalla. API producción: asignación y traspaso de AxelT respondieron 200; `npm run build` correcto. Publicación y revisión visual pendientes. Traza `1cb72bd9a57871c43fb936e8a9bc0aba`. | 🟡 |
 | 22 | Correcciones del recorrido QA | Identificación opcional real, refacciones del mecánico con precio reservado a Recepción, búsqueda, PDF y cierre de sesión. Flyway V12, build y flujo HTTP verificados en 8083 con MySQL aislado. Traza `dc14d762e23618b997cc7cf7cbce0aef`. | 🟢 |
 | 23 | Selectores, evidencia y caché de catálogos | Búsqueda por teclado, arrastre de imágenes, disponibilidad de mecánicos y caché en memoria con invalidación por escritura. Flujo HTTP concurrente en 8083 y prueba de Deska con una consulta al volver al catálogo y cero recargas al editar un vehículo. Traza `dc9656068f92b9e72e96ec0722d44591`. | 🟢 |
+| 24 | Inicio de sesión con segundo factor | Configuración TOTP por QR en el primer acceso, migración V13, reto temporal y cookie solo tras verificar el código. Builds correctos, flujo HTTP en 8083 con MySQL aislado y pantalla de alta verificada en Deska. Traza `b44d0025f328f78a7cfd7d06b7bfafc6`. | 🟢 |
+| 25 | 2FA por defecto y alta inmediata | V14 agrega indicador con valor predeterminado falso. El registro abre el reto de configuración y el próximo acceso de cuentas anteriores solicita el QR. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

@@ -283,3 +283,14 @@ Ambos archivos deben permanecer juntos o actualizarse sus referencias. No es nec
 
 La tabla final de fases debe incluir una columna o fila de trazabilidad con el `trace_id` de la ejecución y los `X-Trace-Id` de las pruebas HTTP cuando existan.
 
+
+
+## 14. Inicio de sesión con TOTP
+
+| Regla | Descripción de lo que se hizo | Estado |
+| --- | --- | --- |
+| REQ-AUTH-2FA · Configurar la app autenticadora y exigir su código a usuarios de todos los roles | AC1: `POST /api/v1/auth/login` devuelve un reto sin cookie. AC2: el QR solo se genera hasta confirmar el alta. AC3: `POST /api/v1/auth/login/verify` crea la sesión y consume el reto y el paso TOTP en una sola transacción. AC4: el reto y el código ya usados son rechazados, incluso con solicitudes concurrentes. Evidencia: builds, migración V13, API en 8083 y pantalla de alta en Deska. | 🟢 |
+
+El frontend y el backend requieren despliegue coordinado por el cambio de contrato de `/login`. Las sesiones previas siguen su vigencia habitual hasta que la cuenta confirma la configuración, momento en que se revocan. Cambiar la contraseña cancela el reto pendiente y conserva el segundo factor.
+
+El registro ahora responde `201 Created` con el reto y el QR. V14 define `totp_enabled DEFAULT FALSE` y conserva como activadas las cuentas con un código ya confirmado.
