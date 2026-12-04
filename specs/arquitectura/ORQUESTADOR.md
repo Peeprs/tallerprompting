@@ -320,3 +320,5 @@ Las cuentas con tarjeta y sin llave ven la opción de configurarla directamente 
 ## 17. Firmas de la orden para impresión
 
 Las firmas digitales son opcionales. El PDF se puede emitir con la cotización confirmada, al menos una refacción, evidencia y dictamen. Cada firma digital registrada aparece en el documento y cada firma faltante reserva su espacio para firmar en papel.
+
+El traspaso y la asignación consultan las órdenes abiertas con un bloqueo de escritura después de bloquear la cuenta del mecánico. Esto mantiene la lectura actual y evita el bloqueo compartido incompatible con TiDB.

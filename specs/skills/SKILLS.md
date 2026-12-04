@@ -281,3 +281,4 @@ Referencias consultadas el 11 de octubre de 2026. Los enlaces pueden mostrar una
 | Probar la posesión de un archivo de llave | Web Crypto firma el reto localmente, el servidor conserva solo la clave pública. Agregar una llave a una cuenta con tarjeta requiere validar esa tarjeta. | 🟢 |
 | Seleccionar o arrastrar el archivo .key | Se reutilizó la zona de arrastre y se verificaron el rechazo de formato, el foco y el alta de la llave para una cuenta con tarjeta. | 🟢 |
 | Conservar la opción de firma en papel | La validación del PDF acepta cero, una o dos firmas digitales; el render imprime líneas solo para las firmas faltantes. | 🟢 |
+| Verificar disponibilidad bajo bloqueo compatible con TiDB | Se conserva la serialización por mecánico y se utiliza una lectura con bloqueo de escritura en lugar del bloqueo compartido. | 🟢 |

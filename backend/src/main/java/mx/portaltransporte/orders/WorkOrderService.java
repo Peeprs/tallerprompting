@@ -330,7 +330,7 @@ public class WorkOrderService {
   private UserAccount availableMechanic(UUID userId, UUID orderId) {
     UserAccount user = users.findForAssignment(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible not found"));
     if (user.getStatus() != UserStatus.ACTIVE || !hasRole(user, "MECANICO")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible must be a mechanic");
-    if (!orders.findByResponsibleIdAndIdNotAndStatusNotIn(userId, orderId, WorkOrderPolicy.CLOSED_STATUSES).isEmpty()) {
+    if (!orders.findOpenOrdersForAssignment(user, orderId, WorkOrderPolicy.CLOSED_STATUSES).isEmpty()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Mechanic already has an open order");
     }
     return user;

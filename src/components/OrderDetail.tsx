@@ -129,13 +129,13 @@ export function OrderDetail({ order, initialTab = 'ingreso', roles, username, on
   const assign = () => run(
     () => ordersApi.assignResponsible(current.id, responsibleId),
     { kind: 'success', title: 'Responsable asignado', message: 'El mecánico quedó vinculado a la orden.' },
-    assignmentFailure({ kind: 'error', title: 'No se pudo asignar', message: 'Elige un usuario con rol de mecánico.' })
+    assignmentFailure({ kind: 'error', title: 'No se pudo asignar', message: 'El servidor no pudo guardar la asignación. Inténtalo de nuevo.' })
   );
 
   const transfer = () => run(
     () => ordersApi.transfer(current.id, responsibleId),
     { kind: 'success', title: 'Traspaso registrado', message: 'La orden pasó al área de diagnóstico.' },
-    assignmentFailure({ kind: 'error', title: 'No se pudo traspasar', message: 'La orden debe estar en estado Recibida y tener un responsable con rol MECANICO.' })
+    assignmentFailure({ kind: 'error', title: 'No se pudo traspasar', message: 'El servidor no pudo guardar el traspaso. Inténtalo de nuevo.' })
   );
 
   const saveDiagnosis = () => run(
