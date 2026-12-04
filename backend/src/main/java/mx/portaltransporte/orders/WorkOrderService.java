@@ -196,29 +196,43 @@ public class WorkOrderService {
   // Reemplaza las refacciones de la cotizacion. Actor: RECEPCIONISTA. Tecnica: 1..N renglones con IVA calculado.
   public WorkOrderDtos.OrderResponse saveQuote(UUID id, WorkOrderDtos.QuoteRequest request, String actorId) {
     UserAccount actor = actor(actorId);
-    WorkOrder order = load(id);
+    WorkOrder order = lockQuote(id);
     requireOpen(order);
-    List<WorkOrderDtos.OrderItemRequest> rows = request.items() == null ? List.of() : request.items();
-    if (rows.size() > WorkOrderPolicy.MAX_ITEMS) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many items");
-    for (WorkOrderDtos.OrderItemRequest row : rows) validateItem(row);
-    items.deleteByWorkOrderId(id);
-    short position = 1;
-    for (WorkOrderDtos.OrderItemRequest row : rows) items.save(itemFactory.create(new WorkOrderItemFactory.ItemParams(order, position++, row.description().trim(), row.quantity(), row.unitPrice())));
+    replaceQuoteItems(order, request.items());
     audit(order.getClient(), WorkOrderPolicy.HISTORY_ORDER_UPDATED, "Cotizacion actualizada en " + order.getFolio(), actor);
     return toResponse(order);
   }
 
-  // Confirma la cotizacion. Actor: RECEPCIONISTA. Tecnica: exige refacciones y estado en diagnostico.
-  public WorkOrderDtos.OrderResponse confirmQuote(UUID id, String actorId) {
+  // Confirma las refacciones nuevas o las ya guardadas en la misma transacción.
+  public WorkOrderDtos.OrderResponse confirmQuote(UUID id, WorkOrderDtos.QuoteRequest request, String actorId) {
     UserAccount actor = actor(actorId);
-    WorkOrder order = load(id);
+    WorkOrder order = lockQuote(id);
     requireOpen(order);
     if (!WorkOrderPolicy.STATUS_DIAGNOSIS.equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Order must be in diagnosis");
-    if (items.findByWorkOrderIdOrderByPositionAsc(id).isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quote is empty");
+    if (request == null) {
+      if (items.findByWorkOrderIdOrderByPositionAsc(id).isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quote is empty");
+    } else {
+      if (request.items().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quote is empty");
+      replaceQuoteItems(order, request.items());
+    }
     order.confirmQuote();
     WorkOrder saved = orders.save(order);
     audit(saved.getClient(), WorkOrderPolicy.HISTORY_ORDER_UPDATED, "Cotizacion confirmada en " + saved.getFolio(), actor);
     return toResponse(saved);
+  }
+
+  private WorkOrder lockQuote(UUID id) {
+    return orders.findForQuote(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+  }
+
+  private void replaceQuoteItems(WorkOrder order, List<WorkOrderDtos.OrderItemRequest> rows) {
+    if (rows.size() > WorkOrderPolicy.MAX_ITEMS) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many items");
+    for (WorkOrderDtos.OrderItemRequest row : rows) validateItem(row);
+    items.deleteByWorkOrderId(order.getId());
+    short position = 1;
+    for (WorkOrderDtos.OrderItemRequest row : rows) {
+      items.save(itemFactory.create(new WorkOrderItemFactory.ItemParams(order, position++, row.description().trim(), row.quantity(), row.unitPrice())));
+    }
   }
 
   // Guarda las firmas del cliente y del negocio. Actor: RECEPCIONISTA. Tecnica: data URL validada.

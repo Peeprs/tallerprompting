@@ -96,7 +96,9 @@ public class WorkOrderController {
   // Confirma la cotizacion. Actor: RECEPCIONISTA.
   @PatchMapping("/orders/{id}/quote/confirm")
   @PreAuthorize("hasAnyRole('ADMINISTRADOR','RECEPCIONISTA')")
-  public WorkOrderDtos.OrderResponse confirmQuote(@PathVariable UUID id, Principal principal) { return service.confirmQuote(id, principal.getName()); }
+  public WorkOrderDtos.OrderResponse confirmQuote(@PathVariable UUID id, @Valid @RequestBody(required = false) WorkOrderDtos.QuoteRequest request, Principal principal) {
+    return service.confirmQuote(id, request, principal.getName());
+  }
 
   // Guarda firmas de cliente y negocio. Actor: RECEPCIONISTA.
   @PatchMapping("/orders/{id}/signatures")

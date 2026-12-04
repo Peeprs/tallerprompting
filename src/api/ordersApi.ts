@@ -131,7 +131,7 @@ export const ordersApi = {
   transfer: (id: string, userId: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/transfer`, { method: 'PATCH', body: JSON.stringify({ userId }) }), 'orders', 'mechanics'),
   diagnosis: (id: string, diagnosis: string, replacedParts: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/diagnosis`, { method: 'PATCH', body: JSON.stringify({ diagnosis, replacedParts }) }), 'orders'),
   saveQuote: (id: string, items: QuoteLine[]) => afterCatalogWrite(request<OrderRow>(`orders/${id}/quote`, { method: 'PUT', body: JSON.stringify({ items }) }), 'orders'),
-  confirmQuote: (id: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/quote/confirm`, { method: 'PATCH' }), 'orders'),
+  confirmQuote: (id: string, items: QuoteLine[]) => afterCatalogWrite(request<OrderRow>(`orders/${id}/quote/confirm`, { method: 'PATCH', body: JSON.stringify({ items }) }), 'orders'),
   saveSignatures: (id: string, clientSignature: string | null, businessSignature: string | null) =>
     afterCatalogWrite(request<OrderRow>(`orders/${id}/signatures`, { method: 'PATCH', body: JSON.stringify({ clientSignature, businessSignature }) }), 'orders'),
   deliver: (id: string, exitDate: string | null) => afterCatalogWrite(request<OrderRow>(`orders/${id}/deliver`, { method: 'PATCH', body: JSON.stringify({ exitDate }) }), 'orders', 'mechanics'),

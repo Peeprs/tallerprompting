@@ -3,6 +3,7 @@ package mx.portaltransporte.repository;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import mx.portaltransporte.domain.UserAccount;
 import mx.portaltransporte.domain.WorkOrder;
@@ -27,6 +28,10 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, Jpa
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select o from WorkOrder o where o.responsible = :mechanic and o.id <> :orderId and o.status not in :closed")
   List<WorkOrder> findOpenOrdersForAssignment(UserAccount mechanic, UUID orderId, Collection<String> closed);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select o from WorkOrder o where o.id = :orderId")
+  Optional<WorkOrder> findForQuote(UUID orderId);
 
   boolean existsByVehicleIdAndStatusNotIn(UUID vehicleId, Collection<String> closedStatuses);
   boolean existsByFolio(String folio);

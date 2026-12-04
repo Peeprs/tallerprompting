@@ -156,12 +156,15 @@ export function OrderDetail({ order, initialTab = 'ingreso', roles, username, on
   const confirmQuote = () => {
     const lines = quote.filter((line) => line.description.trim() !== '');
     return run(
-      async () => {
-        await ordersApi.saveQuote(current.id, lines.map((line) => ({ description: line.description.trim(), quantity: line.quantity, unitPrice: line.unitPrice })));
-        return ordersApi.confirmQuote(current.id);
-      },
+      () => ordersApi.confirmQuote(current.id, lines.map((line) => ({ description: line.description.trim(), quantity: line.quantity, unitPrice: line.unitPrice }))),
       { kind: 'success', title: 'Cotización confirmada', message: 'La orden quedó cotizada con las refacciones capturadas.' },
-      { kind: 'error', title: 'No se pudo confirmar', message: 'La orden debe estar en diagnóstico y tener al menos una refacción válida.' }
+      (error) => {
+        const code = error instanceof Error ? error.message : '';
+        const message = code === 'ALREADY_EXISTS' ? 'La orden ya no está en diagnóstico. Vuelve a abrirla para revisar su estado.'
+          : code === 'VALIDATION_FAILED' ? 'Revisa la descripción, cantidad y precio de las refacciones.'
+          : 'No se pudo guardar la confirmación. Inténtalo de nuevo.';
+        return { kind: 'error', title: 'No se pudo confirmar', message };
+      }
     );
   };
 
