@@ -154,6 +154,8 @@
 | 26 | Tarjeta de Coordenadas | V15 agrega tarjeta cifrada y par asociado al reto. El API del espejo verificó registro, inscripción de cuenta previa, reintento y consumo concurrente. | 🟢 |
 | 27 | TOTP reservado y bloqueo | La variable de entorno selecciona una cuenta existente. El resto usa su propia tarjeta. El quinto fallo invalida el reto y bloquea la cuenta 15 minutos. | 🟢 |
 | 28 | Tarjeta como único segundo factor | V16 elimina el autenticador anterior. MCP Deska confirmó alta de 25 celdas, sesión solo después de verificar y bloqueo en el quinto fallo. | 🟢 |
+| 29 | Archivo de llave | V17 agrega clave pública y conserva la tarjeta. Deska verificó alta y sesión mediante archivo; API 8083 verificó anti-repetición y alta adicional con tarjeta. | 🟢 |
+| 30 | Selector y arrastre de archivo de llave | Deska verificó que una cuenta con tarjeta ve ambas opciones, el arrastre rechaza formatos distintos de .key y el alta solo concluye al confirmar coordenadas. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

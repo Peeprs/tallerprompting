@@ -25,6 +25,7 @@ public class UserAccount {
     @JdbcTypeCode(Types.BINARY) @Column(name = "grid_nonce", length = 12) private byte[] gridNonce;
     @Column(name = "grid_confirmed", nullable = false) private boolean gridConfirmed;
     @Column(name = "grid_challenge_pair") private Integer gridChallengePair;
+    @Column(name = "key_file_public_key", length = 128) private byte[] keyFilePublicKey;
     @ManyToMany(fetch = FetchType.EAGER) @JoinTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"), inverseJoinColumns = @JoinColumn(name = "role_id")) private Set<Role> roles = new HashSet<>();
     protected UserAccount() { }
     public UserAccount(String username, String emailLookup, byte[] emailCiphertext, byte[] emailNonce, String passwordHash, Role role) { this.id = UuidV7.next(); this.username = username; this.emailLookup = emailLookup; this.emailCiphertext = emailCiphertext; this.emailNonce = emailNonce; this.passwordHash = passwordHash; this.roles.add(role); }
@@ -59,6 +60,9 @@ public class UserAccount {
 
     public void setGridChallengePair(Integer pair) { gridChallengePair = pair; }
     public void confirmCoordinateCard() { gridConfirmed = true; }
+
+    public byte[] keyFilePublicKey() { return keyFilePublicKey; }
+    public void registerKeyFile(byte[] publicKey) { keyFilePublicKey = publicKey; }
 
     public void clearLoginChallenge() {
         gridChallengePair = null;

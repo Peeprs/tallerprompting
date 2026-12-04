@@ -305,3 +305,14 @@ El registro ahora responde `201 Created` con el reto y el QR. V14 define `totp_e
 Evidencia: Maven package, npm build y API del espejo 8083 con MySQL aislado. Traza de la tarea `41245effbb598b1d29a4951bc4fd3887`, traza HTTP `bfe092588781874ff66e102b8e8dc545`.
 
 MCP Deska verificó tarjeta de 25 celdas, sesión 401 antes de validar, sesión 200 después y bloqueo sin sesión en el quinto fallo. Traza de tarea `00fbade262a7708f47eea4fe2a0e772d`.
+
+
+## 16. Elección de segundo factor
+
+| Regla | Descripción de lo que se hizo | Estado |
+| --- | --- | --- |
+| REQ-AUTH-KEYFILE · Elegir tarjeta o archivo de llave | V17 guarda una clave pública ECDSA P-256. El archivo privado se genera en el navegador. El servidor valida la firma contra un reto de un solo uso. Una cuenta con tarjeta puede agregar la llave después de probar su tarjeta y elegir entre ambos métodos. El bloqueo de cinco fallos es compartido. | 🟢 |
+
+Evidencia: Maven package y npm build; API en 8083 con MySQL aislado y prueba MCP en Deska. Traza de tarea `655c7c4571e415b6964e171f2f507d6a`, HTTP `a90e4f21d2866776c145f75d3719d515`.
+
+Las cuentas con tarjeta y sin llave ven la opción de configurarla directamente en el selector. El formulario reúne el archivo .key y las coordenadas actuales. MCP Deska verificó el selector, el rechazo de .txt, el estado visual al arrastrar y el acceso posterior. Traza `1a40703b824cf7d8bdb03eac5b5d9490`.

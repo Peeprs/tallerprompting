@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { authApi, type LoginChallenge } from '../api/authApi';
 import type { AuthResponse, FieldErrors, Notice } from '../types';
 import { validateLogin, focusInvalidField } from '../utils/validation';
+import { downloadKeyFile, signWithKeyFile, MAX_KEY_FILE_SIZE } from '../utils/keyFile';
+import { FileDropzone } from './ImageDropzone';
 import { FormField } from './FormField';
 
 export type LoginDesign = 'workshop' | 'classic';
@@ -16,20 +18,55 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
   const [challenge, setChallenge] = useState<LoginChallenge | null>(initialChallenge);
   const [authenticatorCode, setAuthenticatorCode] = useState('');
   const [secondCode, setSecondCode] = useState('');
+  const [method, setMethod] = useState<'grid' | 'keyfile' | null>(null);
+  const [keyFile, setKeyFile] = useState<File | null>(null);
   const [authenticatorError, setAuthenticatorError] = useState('');
 
   const restartLogin = () => {
     setChallenge(null);
+    setMethod(null);
+    setKeyFile(null);
     setAuthenticatorCode('');
     setSecondCode('');
     setAuthenticatorError('');
   };
 
+  const canUseKeyFile = challenge && (challenge.keyFileEnabled || challenge.canEnrollKeyFile);
+  const selectedMethod = method ?? (challenge?.coordinates && canUseKeyFile ? null : challenge?.coordinates ? 'grid' : 'keyfile');
+
+  const enrollingWithGrid = Boolean(challenge && selectedMethod === 'keyfile' && !challenge.keyFileEnabled
+    && challenge.coordinates && !challenge.card);
+  const requiresCoordinates = selectedMethod === 'grid' || enrollingWithGrid;
+
+  const selectKeyFile = (files: File[]) => {
+    const file = files[0];
+    if (files.length !== 1 || !file || !/\.key$/i.test(file.name) || file.size === 0 || file.size > MAX_KEY_FILE_SIZE) {
+      setKeyFile(null);
+      setAuthenticatorError('Selecciona un solo archivo .key del portal, de hasta 2 KB.');
+      return;
+    }
+    setKeyFile(file);
+    setAuthenticatorError('');
+  };
+
+  const generateKeyFile = async () => {
+    setPending(true);
+    setAuthenticatorError('');
+    setKeyFile(null);
+    try {
+      await downloadKeyFile();
+    } catch {
+      setAuthenticatorError('No pudimos generar la llave. Abre el portal mediante HTTPS y vuelve a intentarlo.');
+    } finally {
+      setPending(false);
+    }
+  };
+
   const verifyAuthenticator = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!challenge || pending) return;
+    if (!challenge || !selectedMethod || pending) return;
     const gridFormat = /^[A-Za-z0-9]{3}$/;
-    if (!gridFormat.test(authenticatorCode) || !gridFormat.test(secondCode)) {
+    if (requiresCoordinates && (!gridFormat.test(authenticatorCode) || !gridFormat.test(secondCode))) {
       setAuthenticatorError('Escribe tres caracteres por coordenada.');
       event.currentTarget.querySelector('input')?.focus();
       return;
@@ -37,7 +74,12 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
     setAuthenticatorError('');
     setPending(true);
     try {
-      const result = await authApi.verifyLogin(challenge.challengeToken, authenticatorCode, secondCode);
+      const proof = selectedMethod === 'keyfile'
+        ? await signWithKeyFile(keyFile, challenge.challengeToken)
+        : undefined;
+      const result = selectedMethod === 'keyfile' && !enrollingWithGrid && proof
+        ? { account: await authApi.verifyKeyFile(challenge.challengeToken, proof, !challenge.keyFileEnabled) }
+        : await authApi.verifyLogin(challenge.challengeToken, authenticatorCode, secondCode, proof);
       if ('coordinates' in result) {
         setChallenge({ ...challenge, coordinates: result.coordinates });
         setAuthenticatorCode('');
@@ -55,10 +97,14 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
       } else if (code === 'LOGIN_CHALLENGE_EXPIRED') {
         restartLogin();
         onNotice({ kind: 'error', title: 'Verificación finalizada', message: 'El reto ya no es válido. Vuelve a ingresar tus credenciales.' });
+      } else if (code === 'INVALID_KEY_FILE' || code === 'INVALID_KEY_FILE_PROOF') {
+        setAuthenticatorError('Selecciona el archivo de llave válido para esta cuenta.');
+      } else if (code === 'KEY_FILE_REQUIRES_HTTPS') {
+        setAuthenticatorError('Abre el portal mediante HTTPS para usar tu archivo de llave.');
       } else if (code === 'LOGIN_RATE_LIMITED') {
         setAuthenticatorError('Demasiados intentos. Espera un momento y vuelve a intentarlo.');
       } else {
-        setAuthenticatorError('No pudimos verificar el código. Comprueba tu conexión e inténtalo de nuevo.');
+        setAuthenticatorError('No pudimos verificar el segundo factor. Comprueba tu conexión e inténtalo de nuevo.');
       }
     } finally {
       setPending(false);
@@ -92,12 +138,25 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
     } finally { setPending(false); }
   };
 
+  if (challenge && !selectedMethod) return <div className="authCard">
+    <header><h2>Elige tu segundo factor</h2></header>
+    <div className="factorOptions">
+      <button type="button" className="primaryButton fullWidth" onClick={() => setMethod('grid')}>Tarjeta de Coordenadas</button>
+      <button type="button" className="primaryButton fullWidth" onClick={() => setMethod('keyfile')}>{challenge.keyFileEnabled || challenge.card ? 'Archivo de llave' : 'Configurar archivo de llave'}</button>
+    </div>
+    <button type="button" className="textButton" onClick={restartLogin}>Volver al inicio de sesión</button>
+  </div>;
+
   if (challenge) return <div className="authCard">
     <header>
-      <h2>Tarjeta de Coordenadas</h2>
-      <p>{challenge.card ? 'Guarda una copia de tu tarjeta y confirma las dos coordenadas indicadas. La tarjeta se muestra solo durante la configuración.' : 'Consulta tu tarjeta e ingresa los códigos solicitados.'}</p>
+      <h2>{selectedMethod === 'grid' ? 'Tarjeta de Coordenadas' : 'Archivo de llave'}</h2>
+      <p>{selectedMethod === 'keyfile'
+        ? challenge.keyFileEnabled ? 'Selecciona el archivo de llave de tu cuenta.'
+          : enrollingWithGrid ? 'Confirma tus coordenadas actuales para vincular el archivo de llave a tu cuenta.'
+          : 'Descarga tu llave y selecciona el archivo descargado para confirmar el alta.'
+        : challenge.card ? 'Guarda una copia de tu tarjeta y confirma las dos coordenadas indicadas.' : 'Consulta tu tarjeta e ingresa los códigos solicitados.'}</p>
     </header>
-    {challenge.card && <table className="coordinateCard" aria-label="Tarjeta de Coordenadas">
+    {selectedMethod === 'grid' && challenge.card && <table className="coordinateCard" aria-label="Tarjeta de Coordenadas">
       <thead><tr><td />{Array.from('ABCDE', column => <th scope="col" key={column}>{column}</th>)}</tr></thead>
       <tbody>{Array.from({ length: 5 }, (_, row) => <tr key={row}>
         <th scope="row">{row + 1}</th>
@@ -105,6 +164,7 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
       </tr>)}</tbody>
     </table>}
     <form noValidate onSubmit={verifyAuthenticator}>
+      {requiresCoordinates && challenge.coordinates && <>
       <div className={`field ${authenticatorError ? 'hasError' : ''}`}>
         <label htmlFor="authenticatorCode">{challenge.coordinates[0]}</label>
         <div className="inputShell">
@@ -124,8 +184,17 @@ export function LoginForm({ initialChallenge = null, design, onDesignChange, onN
             readOnly={pending} />
         </div>
       </div>
+      </>}
+      {selectedMethod === 'keyfile' && <div className="field">
+        {!challenge.keyFileEnabled && <button type="button" className="textButton" disabled={pending} onClick={() => void generateKeyFile()}>Descargar archivo de llave</button>}
+        <FileDropzone label={keyFile?.name ?? 'Archivo de llave (.key)'} hint={keyFile ? 'Archivo seleccionado. Suelta otro para reemplazarlo.' : 'Selecciona el archivo .key emitido por el portal.'}
+          onFiles={selectKeyFile} icon="file" accept=".key" disabled={pending} />
+      </div>}
       {authenticatorError && <small className="fieldError" id="authenticatorError" role="alert">{authenticatorError}</small>}
-      <button className="primaryButton fullWidth" disabled={pending}>{pending ? 'Verificando…' : 'Verificar código'}</button>
+      <button className="primaryButton fullWidth" disabled={pending || (selectedMethod === 'keyfile' && !keyFile)}>{pending ? 'Verificando…' : 'Verificar'}</button>
+      {challenge.coordinates && canUseKeyFile && <button type="button" className="textButton" disabled={pending} onClick={() => {
+        setMethod(null); setKeyFile(null); setAuthenticatorError('');
+      }}>Elegir otro método</button>}
       <button type="button" className="textButton" disabled={pending} onClick={restartLogin}>Volver al inicio de sesión</button>
     </form>
   </div>;

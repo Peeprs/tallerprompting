@@ -302,9 +302,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .comboList [role="option"]:hover, .comboList [role="option"].highlighted { background: #e1efeb; }
 .comboList [aria-selected="true"] { font-weight: 700; }
 .comboList [aria-disabled="true"] { opacity: .55; cursor: default; }
-.imageDropzone > .dropzone { width: 100%; font: inherit; min-height: 118px; }
-.imageDropzone > .dropzone:hover:not(:disabled) { border-color: #17636b; background: #e8f3ef; }
-.imageDropzone > .dropzone:disabled { opacity: .65; cursor: default; }
+.fileDropzone > .dropzone { width: 100%; font: inherit; min-height: 118px; }
+.fileDropzone > .dropzone:hover:not(:disabled) { border-color: #17636b; background: #e8f3ef; }
+.fileDropzone > .dropzone:disabled { opacity: .65; cursor: default; }
 .workshopPhotoPreview, .orderFileList { display: grid; gap: 6px; justify-items: start; }
 .orderFileList .hint { overflow-wrap: anywhere; }
 
@@ -325,3 +325,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 .coordinateCard tbody td {
   font-family: ui-monospace, monospace;
 }
+
+.factorOptions {
+  display: grid;
+  gap: .75rem;
+}
+
+.fileDropzone > .dropzone strong { max-width: 100%; overflow-wrap: anywhere; }
+.fileDropzone > .dropzone:focus-visible { outline: 2px solid #17636b; outline-offset: 3px; }

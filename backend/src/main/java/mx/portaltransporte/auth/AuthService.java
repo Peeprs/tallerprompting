@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Observed(name = "service.auth")
 public class AuthService {
   private final UserAccountRepository users; private final RoleRepository roles; private final UserSessionRepository sessions; private final PasswordResetTokenRepository resets; private final PasswordEncoder encoder; private final CryptoService crypto; private final SecureRandom random = new SecureRandom();
+  private final KeyFileProof keyFileProof = new KeyFileProof();
   private final CoordinateCard coordinateCard = new CoordinateCard();
   private final UserAccountFactory accountFactory = new UserAccountFactory();
   private final UserSessionFactory sessionFactory = new UserSessionFactory();
@@ -48,32 +49,31 @@ public class AuthService {
 
   private AuthDtos.LoginChallenge beginLoginChallenge(UserAccount user) {
     List<String> card = null;
-    if (!user.hasCoordinateCard()) {
-      String generated = coordinateCard.generate();
-      var encrypted = crypto.encrypt(generated);
-      user.prepareCoordinateCard(encrypted.value(), encrypted.nonce());
-      card = coordinateCard.values(generated);
+    Integer pair = null;
+    boolean keyFileEnabled = user.keyFilePublicKey() != null;
+    if (user.hasCoordinateCard() || !keyFileEnabled) {
+      if (!user.hasCoordinateCard()) {
+        String generated = coordinateCard.generate();
+        var encrypted = crypto.encrypt(generated);
+        user.prepareCoordinateCard(encrypted.value(), encrypted.nonce());
+        card = coordinateCard.values(generated);
+      }
+      pair = coordinateCard.choosePair(null);
     }
-    int pair = coordinateCard.choosePair(null);
     user.setGridChallengePair(pair);
     String raw = randomToken();
     user.beginLoginChallenge(crypto.sha256(raw), Instant.now().plusSeconds(AuthPolicy.LOGIN_CHALLENGE_SECONDS));
-    return new AuthDtos.LoginChallenge(raw, coordinateCard.coordinates(pair), card);
+    return new AuthDtos.LoginChallenge(raw, pair == null ? null : coordinateCard.coordinates(pair), card,
+        keyFileEnabled, !keyFileEnabled);
   }
 
   // Actor: usuario con reto vigente. El bloqueo de fila serializa el consumo del reto y del código.
   @Transactional(noRollbackFor = ResponseStatusException.class)
   public LoginResult verifyLogin(AuthDtos.VerifyLoginRequest request) {
-    String hash = crypto.sha256(request.challengeToken());
-    var expired = new ResponseStatusException(HttpStatus.GONE, "Login challenge expired");
-    UserAccount user = users.findByLoginChallengeHash(hash).orElseThrow(() -> expired);
     Instant now = Instant.now();
-    if (!user.loginChallengeIsUsable(hash, now) || user.getStatus() != UserStatus.ACTIVE || user.isLocked()) {
-      throw expired;
-    }
-
+    UserAccount user = requireLoginChallenge(request.challengeToken(), now);
     Integer pair = user.gridChallengePair();
-    if (pair == null) throw expired;
+    if (pair == null) throw expiredChallenge();
     String card = crypto.decrypt(user.gridCiphertext(), user.gridNonce());
     if (!coordinateCard.matches(card, pair, request.code(), request.secondCode())) {
       recordInvalidFactor(user);
@@ -81,8 +81,56 @@ public class AuthService {
       user.setGridChallengePair(next);
       return new LoginResult(null, null, coordinateCard.coordinates(next));
     }
+    if (request.publicKey() != null || request.proof() != null) {
+      if (user.keyFilePublicKey() != null) throw expiredChallenge();
+      byte[] key = keyFileProof.decodePublicKey(request.publicKey());
+      validateKeyFile(user, key, request.challengeToken(), request.proof());
+      user.registerKeyFile(key);
+    }
     if (!user.hasCoordinateCard()) sessions.revokeActiveForUser(user.getId(), now);
     user.confirmCoordinateCard();
+    return completeLogin(user);
+  }
+
+  @Transactional(noRollbackFor = ResponseStatusException.class)
+  public LoginResult verifyKeyFile(AuthDtos.VerifyKeyFileRequest request) {
+    Instant now = Instant.now();
+    UserAccount user = requireLoginChallenge(request.challengeToken(), now);
+    byte[] key = user.keyFilePublicKey();
+    if (key == null) {
+      // Una cuenta con tarjeta debe probarla antes de poder registrar otra credencial.
+      if (user.hasCoordinateCard()) throw expiredChallenge();
+      key = keyFileProof.decodePublicKey(request.publicKey());
+      validateKeyFile(user, key, request.challengeToken(), request.proof());
+      user.registerKeyFile(key);
+      sessions.revokeActiveForUser(user.getId(), now);
+    } else {
+      validateKeyFile(user, key, request.challengeToken(), request.proof());
+    }
+    return completeLogin(user);
+  }
+
+  private void validateKeyFile(UserAccount user, byte[] publicKey, String challenge, String proof) {
+    if (!keyFileProof.verify(publicKey, challenge, proof)) {
+      recordInvalidFactor(user);
+      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid key file proof");
+    }
+  }
+
+  private UserAccount requireLoginChallenge(String challenge, Instant now) {
+    String hash = crypto.sha256(challenge);
+    UserAccount user = users.findByLoginChallengeHash(hash).orElseThrow(this::expiredChallenge);
+    if (!user.loginChallengeIsUsable(hash, now) || user.getStatus() != UserStatus.ACTIVE || user.isLocked()) {
+      throw expiredChallenge();
+    }
+    return user;
+  }
+
+  private ResponseStatusException expiredChallenge() {
+    return new ResponseStatusException(HttpStatus.GONE, "Login challenge expired");
+  }
+
+  private LoginResult completeLogin(UserAccount user) {
     user.clearLoginChallenge();
     user.recordSuccessfulLogin();
     String raw = randomToken();

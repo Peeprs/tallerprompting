@@ -278,3 +278,5 @@ Referencias consultadas el 11 de octubre de 2026. Los enlaces pueden mostrar una
 | Verificar dos coordenadas antes de emitir la sesión | Tarjeta 5×5 cifrada, selección aleatoria sin repetición, reto de cinco minutos y bloqueo por cuenta. Los fallos reemplazan el par. | 🟢 |
 | Reservar TOTP y aplicar el límite por cuenta | La selección vive en el servidor y el bloqueo dura 15 minutos al quinto fallo; el método y el contador se comprueban junto con el reto. | 🟢 |
 | Usar solo Tarjeta de Coordenadas | V16 elimina las columnas antiguas; el cliente y el servidor requieren ambos códigos de la tarjeta. | 🟢 |
+| Probar la posesión de un archivo de llave | Web Crypto firma el reto localmente, el servidor conserva solo la clave pública. Agregar una llave a una cuenta con tarjeta requiere validar esa tarjeta. | 🟢 |
+| Seleccionar o arrastrar el archivo .key | Se reutilizó la zona de arrastre y se verificaron el rechazo de formato, el foco y el alta de la llave para una cuenta con tarjeta. | 🟢 |

@@ -38,6 +38,15 @@ public class AuthController {
       return ResponseEntity.unprocessableEntity().cacheControl(CacheControl.noStore())
           .body(Map.of("coordinates", result.retryCoordinates()));
     }
+    return loginSession(result);
+  }
+
+  @PostMapping("/login/keyfile")
+  public ResponseEntity<AuthDtos.LoginResponse> verifyKeyFile(@Valid @RequestBody AuthDtos.VerifyKeyFileRequest request) {
+    return loginSession(service.verifyKeyFile(request));
+  }
+
+  private ResponseEntity<AuthDtos.LoginResponse> loginSession(AuthService.LoginResult result) {
     return ResponseEntity.ok().cacheControl(CacheControl.noStore())
         .header(HttpHeaders.SET_COOKIE, buildCookie(result.rawSessionToken(), sessionProps.maxAgeSeconds()).toString())
         .body(result.response());

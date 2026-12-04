@@ -22,7 +22,7 @@ export function RegisterForm({ onBack, onNotice, onRegistered }: { onBack: () =>
       onNotice({ kind: 'error', title: network ? 'No hay conexión' : 'No fue posible crear tu registro', message: network ? 'Verifica tu conexión e inténtalo nuevamente.' : 'El usuario o correo ya está registrado, o el servicio no está disponible.' });
     } finally { setPending(false); }
   };
-  return <div className="authCard wide"><header><button className="backButton" onClick={onBack}><Icon name="arrow" size={16} /> Volver al acceso</button><p className="eyebrow">Registro de cuenta</p><h2>Crea tu cuenta</h2><p>Al terminar, guarda y confirma tu Tarjeta de Coordenadas.</p></header>
+  return <div className="authCard wide"><header><button className="backButton" onClick={onBack}><Icon name="arrow" size={16} /> Volver al acceso</button><p className="eyebrow">Registro de cuenta</p><h2>Crea tu cuenta</h2><p>Al terminar, elige y configura tu segundo factor.</p></header>
     <form noValidate onSubmit={submit}>
       <FormField id="username" label="Nombre de usuario" value={username} onChange={setUsername} error={errors.username} autoComplete="username" hint="No uses espacios ni datos personales sensibles." />
       <FormField id="email" label="Correo electrónico" value={email} onChange={setEmail} error={errors.email} type="email" autoComplete="email" hint="Solo Gmail, Hotmail, Outlook o Microsoft." />
