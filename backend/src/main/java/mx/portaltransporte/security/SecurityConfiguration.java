@@ -62,7 +62,7 @@ public class SecurityConfiguration {
     if (props.frontendOrigin() != null && !props.frontendOrigin().isBlank() && !config.getAllowedOrigins().contains(props.frontendOrigin())) {
       config.addAllowedOrigin(props.frontendOrigin());
     }
-    config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("*"));
     config.setExposedHeaders(List.of("X-Request-Id", "X-Trace-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"));
     config.setAllowCredentials(true);

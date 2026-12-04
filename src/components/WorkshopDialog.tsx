@@ -1,3 +1,4 @@
+import { ImageDropzone } from './ImageDropzone';
 // Actor: ADMINISTRADOR captura o edita taller; el estatus solo aparece al editar.
 // Modal de taller con foto DragAndDrop y direccion por CP. Tecnica: Postali + dropdowns buscables para captura manual.
 import { useEffect, useRef, useState } from 'react';
@@ -5,7 +6,7 @@ import { lookupPostalCode } from '../api/sepomexApi';
 import { workshopsApi, type StatusItem, type WorkshopItem } from '../api/workshopsApi';
 import { MEXICO_STATES } from '../constants/mexicoStates';
 import type { FieldErrors, Notice } from '../types';
-import { validateWorkshop, validateWorkshopPhoto } from '../utils/validation';
+import { validateWorkshop, validateWorkshopPhoto, focusInvalidField } from '../utils/validation';
 import { FormField } from './FormField';
 import { Icon } from './Icon';
 import { SearchableSelect } from './SearchableSelect';
@@ -14,7 +15,7 @@ interface Props {
   initial?: WorkshopItem;
   onClose: () => void;
   onNotice: (notice: Notice) => void;
-  onSaved: () => void;
+  onSaved: (updated?: WorkshopItem) => void;
 }
 
 // Lee el estatus actual como id de BD. Actor: sistema. Tecnica: compara por codigo contra el catalogo traido.
@@ -44,12 +45,10 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(initial?.photoUrl ?? null);
   const [removePhoto, setRemovePhoto] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const title = isEditing ? 'Editar taller' : 'Registrar taller';
 
   // Carga el catalogo global de estatus desde BD. Actor: sistema. Tecnica: el dropdown solo usa lo traido.
@@ -81,7 +80,7 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
   // Tecnica: Postali con cache; no borra lo manual si la API viene vacia; boton Buscar reintenta.
   const fetchAddress = async (code: string, manual = false) => {
     if (!/^\d{5}$/.test(code)) {
-      if (manual) onNotice({ kind: 'error', title: 'Código incompleto', message: 'Escribe los 5 dígitos antes de buscar.' });
+      if (manual) setLookupMessage('Escribe los 5 dígitos antes de buscar.');
       return;
     }
     if (!manual && lastSearched.current === code) return;
@@ -92,7 +91,6 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
       if (!found) {
         setLookupStatus('error');
         setLookupMessage('Sin cobertura para ese código: captúralo manualmente.');
-        onNotice({ kind: 'error', title: 'Sin cobertura', message: 'Postali no devolvió ese código postal. Puedes capturarlo a mano.' });
         return;
       }
       if (found.state) setState(found.state);
@@ -104,11 +102,9 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
       if (!suburb.trim() && found.suburbs.length === 1) setSuburb(found.suburbs[0]);
       setLookupStatus('ok');
       setLookupMessage(`Datos de ${found.source}: ${found.suburbs.length} colonia(s).`);
-      onNotice({ kind: 'info', title: 'Dirección localizada', message: `Datos de ${found.source} para el código ${code}.` });
     } catch {
       setLookupStatus('error');
       setLookupMessage('Sin conexión: intenta de nuevo o captura a mano.');
-      onNotice({ kind: 'error', title: 'No hay conexión', message: 'No se pudo consultar el código postal.' });
     } finally {
       setLookingUp(false);
     }
@@ -141,13 +137,13 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
   };
 
   // Guarda o actualiza. Actor: ADMINISTRADOR. Tecnica: alta sin estatus (servidor asigna ACTIVO), edicion con statusId de BD.
-  const submitWorkshop = async (event: React.FormEvent) => {
+  const submitWorkshop = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = { workshopName, rfc, workshopEmail, street, streetNumber, suburb, postalCode, state, municipality, statusId };
     const nextErrors = validateWorkshop(values, isEditing);
     setErrors(nextErrors);
     if (photoError || Object.keys(nextErrors).length) {
-      onNotice({ kind: 'error', title: 'Revisa la información', message: 'Hay campos obligatorios o inválidos.' });
+      focusInvalidField(event.currentTarget);
       return;
     }
     const body = {
@@ -164,10 +160,11 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
     };
     setPending(true);
     try {
-      if (initial) await workshopsApi.update(initial.id, body, photoFile, removePhoto);
+      let updated: WorkshopItem | undefined;
+      if (initial) updated = await workshopsApi.update(initial.id, body, photoFile, removePhoto);
       else await workshopsApi.create(body, photoFile);
       onNotice({ kind: 'success', title: initial ? 'Taller actualizado' : 'Taller registrado', message: `El taller ${body.workshopName} quedó guardado.` });
-      onSaved();
+      onSaved(updated);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       if (code === 'FORBIDDEN_ROLE') onNotice({ kind: 'error', title: 'Sin permiso', message: 'No tienes el rol para modificar talleres.' });
@@ -188,6 +185,7 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
     <button className="iconButton" onClick={onClose} aria-label="Cerrar formulario"><Icon name="close" /></button>
     <header><p className="eyebrow">Datos del taller</p><h2 id="workshopTitle">{title}</h2><p>Completa los datos del taller y su dirección.</p></header>
     <form noValidate onSubmit={submitWorkshop}>
+      {Object.keys(errors).length > 0 && <p className="fieldError" role="alert">Revisa los campos marcados.</p>}
       <FormField id={initial ? `workshopName-${initial.id}` : 'workshopName'} label="Nombre del taller" value={workshopName} onChange={(value) => setWorkshopName(value.slice(0, 80))} error={errors.workshopName} hint="De 3 a 80 caracteres; puedes usar letras, números, espacios, &, punto y guion." />
       <div className="twoColumns">
         <FormField id={initial ? `workshopRfc-${initial.id}` : 'workshopRfc'} label="RFC del taller" value={rfc} onChange={changeRfc} error={errors.rfc} hint="Escríbelo en mayúsculas y sin espacios ni guiones." />
@@ -195,32 +193,17 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
       </div>
       <div>
         <span className="fieldLabel">Foto del taller</span>
-        <div className={`dropzone${dragging ? ' dragging' : ''}${photoError ? ' hasError' : ''}`}
-          role="button" tabIndex={0} aria-label="Arrastra la foto o elige un archivo"
-          onClick={() => fileInput.current?.click()}
-          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') fileInput.current?.click(); }}
-          onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => { event.preventDefault(); setDragging(false); takePhoto(event.dataTransfer.files?.[0]); }}>
-          {photoPreview && !removePhoto
-            ? <>
-              <img className="dropzoneImage" src={photoPreview} alt="Foto del taller" />
-              <strong>Arrastra otra foto para reemplazarla o elige un archivo</strong>
-              <span>PNG, JPG, JPEG o WEBP hasta 15 MB.</span>
-              <button type="button" className="textButton" onClick={(event) => { event.stopPropagation(); setPhotoFile(null); setRemovePhoto(true); setPhotoPreview(null); }}>Quitar foto</button>
-            </>
-            : <>
-              <Icon name="image" size={30} />
-              <strong>Arrastra la foto aquí o elige un archivo</strong>
-              <span>PNG, JPG, JPEG o WEBP hasta 15 MB.</span>
-            </>}
-          <input ref={fileInput} type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" hidden onChange={(event) => takePhoto(event.target.files?.[0])} />
-        </div>
-        {photoError && <span className="fieldError">{photoError}</span>}
+        {photoPreview && !removePhoto && <div className="workshopPhotoPreview">
+          <img className="dropzoneImage" src={photoPreview} alt="Foto del taller" />
+          <button type="button" className="textButton" onClick={() => { setPhotoFile(null); setRemovePhoto(true); setPhotoPreview(null); setPhotoError(null); }}>Quitar foto</button>
+        </div>}
+        <ImageDropzone label={photoPreview ? 'Reemplazar foto' : 'Agregar foto del taller'}
+          hint="PNG, JPG o WebP de hasta 15 MB" error={photoError} disabled={pending}
+          onFiles={(files) => files.length === 1 ? takePhoto(files[0]) : setPhotoError('Elige una sola foto.')} />
       </div>
       <p className="sectionLabel"><Icon name="pin" size={17} /> Dirección completa</p>
       <div className="twoColumns">
-        <SearchableSelect id={initial ? `workshopStreet-${initial.id}` : 'workshopStreet'} label="Calle" value={street} options={[]} onChange={(value) => setStreet(value.slice(0, 80))} error={errors.street} placeholder="Escribe la calle…" hint="Incluye el nombre de la calle." />
+        <SearchableSelect allowCustom id={initial ? `workshopStreet-${initial.id}` : 'workshopStreet'} label="Calle" value={street} options={[]} onChange={(value) => setStreet(value.slice(0, 80))} error={errors.street} placeholder="Escribe la calle…" hint="Incluye el nombre de la calle." />
         <FormField id={initial ? `workshopNumber-${initial.id}` : 'workshopNumber'} label="Número" value={streetNumber} onChange={(value) => setStreetNumber(value.slice(0, 10))} error={errors.streetNumber} hint="Ejemplo: 123, 45-A o S/N." />
       </div>
       <div className="twoColumns">
@@ -228,22 +211,18 @@ export function WorkshopDialog({ initial, onClose, onNotice, onSaved }: Props) {
           <FormField id={initial ? `workshopPostal-${initial.id}` : 'workshopPostal'} label="Código postal" value={postalCode} onChange={changePostalCode} error={errors.postalCode} hint={lookingUp ? 'Buscando dirección…' : 'Ingresa los 5 dígitos para buscar la dirección.'} />
           <div className="cpSearchRow">
             <button type="button" className="iconAction" disabled={lookingUp || postalCode.length !== 5} title="Buscar por código postal" aria-label="Buscar por código postal" onClick={() => void fetchAddress(postalCode, true)}><Icon name="pin" size={17} /></button>
-            {lookupStatus !== 'idle' && <span className={`lookupStatus ${lookupStatus}`}>{lookingUp ? 'Buscando…' : lookupMessage}</span>}
+            {(lookingUp || lookupMessage) && <span role="status" className={`lookupStatus ${lookupStatus}`}>{lookingUp ? 'Buscando…' : lookupMessage}</span>}
           </div>
         </div>
-        <SearchableSelect id={initial ? `workshopSuburb-${initial.id}` : 'workshopSuburb'} label="Colonia" value={suburb} options={suburbOptions} onChange={(value) => setSuburb(value.slice(0, 80))} error={errors.suburb} placeholder="Escribe o elige la colonia…" hint={suburbOptions.length ? `${suburbOptions.length} opciones encontradas para el código postal.` : 'Si no aparece, escribe la colonia.'} />
+        <SearchableSelect allowCustom id={initial ? `workshopSuburb-${initial.id}` : 'workshopSuburb'} label="Colonia" value={suburb} options={suburbOptions} onChange={(value) => setSuburb(value.slice(0, 80))} error={errors.suburb} placeholder="Escribe o elige la colonia…" hint={suburbOptions.length ? `${suburbOptions.length} opciones encontradas para el código postal.` : 'Si no aparece, escribe la colonia.'} />
       </div>
       <div className="twoColumns">
-        <SearchableSelect id={initial ? `workshopState-${initial.id}` : 'workshopState'} label="Estado" value={state} options={MEXICO_STATES} onChange={(value) => setState(value.slice(0, 60))} error={errors.state} placeholder="Escribe o elige el estado…" hint="Elige una opción de la lista o escríbela." />
-        <SearchableSelect id={initial ? `workshopMunicipality-${initial.id}` : 'workshopMunicipality'} label="Municipio" value={municipality} options={municipalityOptions} onChange={(value) => setMunicipality(value.slice(0, 60))} error={errors.municipality} placeholder="Escribe o elige el municipio…" hint="Elige una opción de la lista o escríbela." />
+        <SearchableSelect allowCustom id={initial ? `workshopState-${initial.id}` : 'workshopState'} label="Estado" value={state} options={MEXICO_STATES} onChange={(value) => setState(value.slice(0, 60))} error={errors.state} placeholder="Escribe o elige el estado…" hint="Elige una opción de la lista o escríbela." />
+        <SearchableSelect allowCustom id={initial ? `workshopMunicipality-${initial.id}` : 'workshopMunicipality'} label="Municipio" value={municipality} options={municipalityOptions} onChange={(value) => setMunicipality(value.slice(0, 60))} error={errors.municipality} placeholder="Escribe o elige el municipio…" hint="Elige una opción de la lista o escríbela." />
       </div>
-      {isEditing && <div><label className="fieldLabel" htmlFor={initial ? `workshopStatus-${initial?.id}` : 'workshopStatus'}>Estatus</label>
-        <select id={initial ? `workshopStatus-${initial?.id}` : 'workshopStatus'} className="selectInput" value={statusId} onChange={(event) => setStatusId(event.target.value)}>
-          <option value="">Elige un estatus…</option>
-          {statuses.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select>
-        {errors.statusId && <span className="fieldError">{errors.statusId}</span>}
-        <p className="hint">El catálogo viene de la base de datos y se reutiliza en futuros módulos.</p></div>}
+      {isEditing && <SearchableSelect id="workshopStatus" label="Estatus" value={statusId}
+        options={statuses.map((item) => ({ value: item.id, label: item.label }))} onChange={setStatusId}
+        error={errors.statusId} placeholder="Elige un estatus…" />}
       <button className="primaryButton fullWidth" disabled={pending}>{pending ? 'Guardando…' : title}</button>
     </form>
   </section></div>;

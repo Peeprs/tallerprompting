@@ -1,3 +1,4 @@
+import { SearchableSelect } from './SearchableSelect';
 // Actor: RECEPCIONISTA o ADMINISTRADOR con sesion y taller activo (UC-CV-01).
 // Modal de alta o edicion: principal + N secundarios (Nombre | Telefono) con boton mas,
 // historial de trazabilidad y asociacion de vehiculos en edicion. Tecnica: el id nunca cambia.
@@ -6,7 +7,7 @@ import { recordsApi, type ClientHistoryEntry, type ClientItem, type ClientVehicl
 import { workshopsApi, type WorkshopItem } from '../api/workshopsApi';
 import { SELECT_PAGE_SIZE } from '../constants/pagination';
 import type { FieldErrors, Notice } from '../types';
-import { isValidClientContact, isValidClientDocument, isValidClientName, isValidRelationship, validateSecondary, VEHICLE_RELATIONSHIPS } from '../utils/validation';
+import { isValidClientContact, isValidClientDocument, isValidClientName, isValidRelationship, validateSecondary, VEHICLE_RELATIONSHIPS, focusInvalidField } from '../utils/validation';
 import { FormField } from './FormField';
 import { Icon } from './Icon';
 
@@ -14,7 +15,7 @@ interface Props {
   initial?: ClientItem;
   onClose: () => void;
   onNotice: (notice: Notice) => void;
-  onSaved: () => void;
+  onSaved: (updated?: ClientItem) => void;
 }
 
 // Parte contactos heredados en principal + secundarios. Actor: sistema. Tecnica: el primario va primero.
@@ -104,17 +105,17 @@ export function ClientDialog({ initial, onClose, onNotice, onSaved }: Props) {
   };
 
   // Confirma, persiste y audita. Actor: RECEPCIONISTA o ADMINISTRADOR. Tecnica: el servidor audita con createdBy.
-  const submitClient = async (event: React.FormEvent) => {
+  const submitClient = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextErrors = validateForm();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
-      onNotice({ kind: 'error', title: 'Revisa la información', message: 'Hay campos obligatorios o duplicados.' });
+      focusInvalidField(event.currentTarget);
       return;
     }
     const body = {
       name: fullName.trim().toLowerCase(),
-      document: document.trim() || 'SNIDENTIFICADOR01',
+      document: document.trim(),
       email: principal.trim().toLowerCase(),
       contacts: [principal.trim().toLowerCase()],
       secondaryContacts: secondaries.map((item) => ({ name: item.name.trim(), phone: item.phone.trim() })),
@@ -122,10 +123,11 @@ export function ClientDialog({ initial, onClose, onNotice, onSaved }: Props) {
     };
     setPending(true);
     try {
-      if (initial) await recordsApi.updateClient(initial.id, body);
+      let updated: ClientItem | undefined;
+      if (initial) updated = await recordsApi.updateClient(initial.id, body);
       else await recordsApi.createClient(body);
       onNotice({ kind: 'success', title: initial ? 'Cliente actualizado' : 'Cliente registrado', message: `El cliente ${body.name} quedó ${initial ? 'actualizado' : 'asociado al taller activo'}.` });
-      onSaved();
+      onSaved(updated);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       if (code === 'FORBIDDEN_ROLE') onNotice({ kind: 'error', title: 'Sin permiso', message: 'No tienes el rol para registrar clientes.' });
@@ -178,6 +180,7 @@ export function ClientDialog({ initial, onClose, onNotice, onSaved }: Props) {
     <button className="iconButton" onClick={onClose} aria-label="Cerrar formulario"><Icon name="close" /></button>
     <header><p className="eyebrow">Datos del cliente</p><h2 id="clientTitle">{title}</h2><p>Completa los datos y selecciona un taller activo.</p></header>
     <form noValidate onSubmit={submitClient}>
+      {Object.keys(errors).length > 0 && <p className="fieldError" role="alert">Revisa los campos marcados.</p>}
       <div className="twoColumns">
         <FormField id="clientFullName" label="Nombre completo" value={fullName} onChange={(value) => setFullName(value.slice(0, 80))} error={errors.fullName} hint="De 3 a 80 letras; puedes usar acentos, espacios, punto, apóstrofo y guion." />
         <FormField id="clientDocument" label="Identificación (opcional)" value={document} onChange={(value) => setDocument(value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 18))} error={errors.document} hint="RFC, CURP u otra clave, sin espacios." />
@@ -192,31 +195,25 @@ export function ClientDialog({ initial, onClose, onNotice, onSaved }: Props) {
         </div>)}
         <button type="button" className="iconAction" title="Agregar secundario" aria-label="Agregar secundario" onClick={addSecondary}><Icon name="plus" size={17} /></button>
         {errors.secondaries && <span className="fieldError">{errors.secondaries}</span>}</div>
-      <div><label className="fieldLabel" htmlFor="clientWorkshop">Taller activo</label>
-        <select id="clientWorkshop" className="selectInput" value={workshopId} onChange={(event) => setWorkshopId(event.target.value)}>
-          <option value="">Elige un taller activo…</option>
-          {initial?.workshopId && !workshops.some((workshop) => workshop.id === initial.workshopId) && <option value={initial.workshopId}>{initial.workshopName || 'Taller actual'}</option>}
-          {workshops.map((workshop) => <option key={workshop.id} value={workshop.id}>{workshop.workshopName} · {workshop.municipality}</option>)}
-        </select>
-        {errors.workshopId && <span className="fieldError">{errors.workshopId}</span>}
-        {!workshops.length && <p className="hint">Sin talleres activos: registra uno primero en la sección Talleres.</p>}</div>
+      <SearchableSelect id="clientWorkshop" label="Taller activo" value={workshopId} onChange={setWorkshopId}
+        options={[
+          ...workshops.map((workshop) => ({ value: workshop.id, label: `${workshop.workshopName} · ${workshop.municipality}` })),
+          ...(initial?.workshopId && !workshops.some((workshop) => workshop.id === initial.workshopId)
+            ? [{ value: initial.workshopId, label: initial.workshopName || 'Taller actual' }] : [])
+        ]} error={errors.workshopId} placeholder="Busca un taller…" emptyLabel="Sin talleres activos que coincidan." />
       <button className="primaryButton fullWidth" disabled={pending} style={{ marginTop: 16 }}>{pending ? 'Guardando…' : title}</button>
     </form>
     {isEditing && initial && <>
       <p className="sectionLabel"><Icon name="link" size={17} /> Vehículos asociados</p>
       <div className="formRow">
         <div style={{ flex: 2 }}>
-          <label className="fieldLabel" htmlFor="linkVehicle">Vehículo registrado</label>
-          <select id="linkVehicle" className="selectInput" value={linkVehicleId} onChange={(event) => setLinkVehicleId(event.target.value)}>
-            <option value="">Elige un vehículo…</option>
-            {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.plate} · {vehicle.brand} {vehicle.model}</option>)}
-          </select>
+          <SearchableSelect id="linkVehicle" label="Vehículo registrado" value={linkVehicleId} onChange={setLinkVehicleId}
+            options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.plate} · ${vehicle.brand} ${vehicle.model}` }))}
+            placeholder="Busca un vehículo…" />
         </div>
         <div style={{ flex: 1 }}>
-          <label className="fieldLabel" htmlFor="linkRelationship">Relación</label>
-          <select id="linkRelationship" className="selectInput" value={linkRelationship} onChange={(event) => setLinkRelationship(event.target.value)}>
-            {VEHICLE_RELATIONSHIPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select>
+          <SearchableSelect id="linkRelationship" label="Relación" value={linkRelationship}
+            onChange={setLinkRelationship} options={VEHICLE_RELATIONSHIPS} />
         </div>
         <button type="button" className="primaryButton" onClick={() => void submitLink()}>Asociar</button>
       </div>

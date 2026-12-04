@@ -274,3 +274,36 @@ button:focus-visible, input:focus-visible { outline: 3px solid #7bb8bd; outline-
 
 /* Estado de preparación del PDF dentro del detalle. */
 .orderReady { margin: -8px 0 18px; padding: 10px 13px; color: #226849; font-size: 13px; background: #e4f2ea; border: 1px solid #b9dcc8; border-radius: 8px; }
+
+.workspaceContent { min-width: 0; }
+.rolesSection { grid-template-columns: minmax(0, 1fr); }
+.catalogTableScroll { overflow-x: auto; }
+.catalogTableScroll:focus-visible { outline: 2px solid #17636b; outline-offset: 2px; }
+.catalogSearch { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 16px; }
+.catalogSearch .field { margin: 0; width: min(100%, 300px); }
+.catalogSearch .fieldLabel { display: block; margin-bottom: 4px; }
+.catalogSearch .rowAction { min-height: 44px; }
+.authPage .alignRight, .authPage footer .inlineButton { min-height: 44px; }
+
+.searchableField { min-width: 0; }
+.searchableInput::after {
+  content: "";
+  position: absolute;
+  right: 17px;
+  top: 19px;
+  width: 8px;
+  height: 8px;
+  border: solid #365961;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.comboList [role="option"] { padding: 10px 12px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.comboList [role="option"]:hover, .comboList [role="option"].highlighted { background: #e1efeb; }
+.comboList [aria-selected="true"] { font-weight: 700; }
+.comboList [aria-disabled="true"] { opacity: .55; cursor: default; }
+.imageDropzone > .dropzone { width: 100%; font: inherit; min-height: 118px; }
+.imageDropzone > .dropzone:hover:not(:disabled) { border-color: #17636b; background: #e8f3ef; }
+.imageDropzone > .dropzone:disabled { opacity: .65; cursor: default; }
+.workshopPhotoPreview, .orderFileList { display: grid; gap: 6px; justify-items: start; }
+.orderFileList .hint { overflow-wrap: anywhere; }

@@ -1,3 +1,6 @@
+import { invalidateCatalogs } from '../api/catalogCache';
+import { ImageDropzone } from './ImageDropzone';
+import { SearchableSelect } from './SearchableSelect';
 // Actor: RECEPCIONISTA corrige y traspasa; ADMINISTRADOR cancela; MECANICO dictamina.
 // Detalle de la orden. Técnica: pestañas por etapa, acciones por rol y refresco tras cada mutación.
 import { useEffect, useState } from 'react';
@@ -20,6 +23,7 @@ const tabs: Array<{ id: Tab; label: string }> = [
 
 interface Props {
   order: OrderRow;
+  initialTab?: Tab;
   roles: string[];
   username: string;
   onClose: () => void;
@@ -28,13 +32,16 @@ interface Props {
   onAssignRoles?: () => void;
 }
 
-export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotice, onAssignRoles }: Props) {
+export function OrderDetail({ order, initialTab = 'ingreso', roles, username, onClose, onUpdate, onNotice, onAssignRoles }: Props) {
   const [current, setCurrent] = useState(order);
-  const [tab, setTab] = useState<Tab>('ingreso');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
   const [mechanicsLoaded, setMechanicsLoaded] = useState(false);
+  const [mechanicsLoadError, setMechanicsLoadError] = useState(false);
+  const [mechanicsReload, setMechanicsReload] = useState(0);
   const [responsibleId, setResponsibleId] = useState(order.responsibleUserId ?? '');
   const [diagnosis, setDiagnosis] = useState(order.diagnosis ?? '');
+  const [replacedParts, setReplacedParts] = useState(order.replacedParts ?? '');
   const [quote, setQuote] = useState<QuoteLine[]>(order.items.map((item) => ({ description: item.description, quantity: item.quantity, unitPrice: item.unitPrice })));
   const [clientSignature, setClientSignature] = useState<string | null>(null);
   const [businessSignature, setBusinessSignature] = useState<string | null>(null);
@@ -45,6 +52,7 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
   const [symptoms, setSymptoms] = useState(order.symptoms);
   const [entryDate, setEntryDate] = useState(order.entryDate);
   const [pending, setPending] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
 
   const canManage = roles.includes('ADMINISTRADOR') || roles.includes('RECEPCIONISTA');
   const isAdmin = roles.includes('ADMINISTRADOR');
@@ -55,20 +63,37 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
 
   useEffect(() => { setCurrent(order); }, [order]);
   useEffect(() => {
-    if (!canManage) return;
-    void ordersApi.mechanics()
-      .then((list) => setMechanics(list))
-      .catch(() => undefined)
-      .finally(() => setMechanicsLoaded(true));
-  }, [canManage]);
+    if (!canManage || closed || tab !== 'diagnostico') return;
+    let active = true;
+    setMechanicsLoaded(false);
+    setMechanicsLoadError(false);
+    void ordersApi.mechanics(order.id)
+      .then((list) => {
+        if (!active) return;
+        setMechanics(list);
+        const currentResponsible = order.responsibleUserId;
+        const selfAsMechanic = list.find((mechanic) => mechanic.username === username)?.id;
+        setResponsibleId((selected) => {
+          if (selected && list.some((mechanic) => mechanic.id === selected)) return selected;
+          return currentResponsible ?? selfAsMechanic ?? '';
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setMechanics([]);
+        setMechanicsLoadError(true);
+      })
+      .finally(() => { if (active) setMechanicsLoaded(true); });
+    return () => { active = false; };
+  }, [canManage, closed, tab, order.id, order.responsibleUserId, username, mechanicsReload]);
 
-  const run = async (action: () => Promise<OrderRow | void>, success: Notice, failure: Notice) => {
+  const run = async (action: () => Promise<OrderRow | void>, success: Notice, failure: Notice | ((error: unknown) => Notice)) => {
     setPending(true);
     let updated: OrderRow | void;
     try {
       updated = await action();
-    } catch {
-      onNotice(failure);
+    } catch (error) {
+      onNotice(typeof failure === 'function' ? failure(error) : failure);
       setPending(false);
       return;
     }
@@ -81,6 +106,20 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
     }
   };
 
+  // Traduce fallos HTTP de las acciones de asignacion. Actor: ADMINISTRADOR/RECEPCIONISTA. Tecnica: conserva el estado recibido del API.
+  const assignmentFailure = (fallback: Notice) => (error: unknown): Notice => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'NOT_AUTHENTICATED') return { ...fallback, title: 'Sesión vencida', message: 'Vuelve a iniciar sesión y repite la acción.' };
+    if (code === 'FORBIDDEN_ROLE') return { ...fallback, title: 'Sin permiso', message: 'La sesión requiere rol ADMINISTRADOR o RECEPCIONISTA para gestionar la orden.' };
+    if (code === 'VALIDATION_FAILED') return { ...fallback, message: 'El responsable seleccionado debe tener el rol MECANICO.' };
+    if (code === 'ALREADY_EXISTS') {
+      invalidateCatalogs('mechanics');
+      setMechanicsReload((count) => count + 1);
+      return { ...fallback, message: 'El mecánico puede tener otra orden abierta o el estado de esta orden cambió. Revisa las opciones disponibles.' };
+    }
+    return fallback;
+  };
+
   const saveIntake = () => run(
     () => ordersApi.update(current.id, { mileageKm: mileage.trim() === '' ? null : Number(mileage), fuelPercent: fuel, symptoms: symptoms.trim(), entryDate, exitDate: exitDate || null, orderConfirmed: current.orderConfirmed }),
     { kind: 'success', title: 'Datos corregidos', message: 'Los datos de ingreso se actualizaron.' },
@@ -90,17 +129,17 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
   const assign = () => run(
     () => ordersApi.assignResponsible(current.id, responsibleId),
     { kind: 'success', title: 'Responsable asignado', message: 'El mecánico quedó vinculado a la orden.' },
-    { kind: 'error', title: 'No se pudo asignar', message: 'Elige un usuario con rol de mecánico.' }
+    assignmentFailure({ kind: 'error', title: 'No se pudo asignar', message: 'Elige un usuario con rol de mecánico.' })
   );
 
   const transfer = () => run(
     () => ordersApi.transfer(current.id, responsibleId),
     { kind: 'success', title: 'Traspaso registrado', message: 'La orden pasó al área de diagnóstico.' },
-    { kind: 'error', title: 'No se pudo traspasar', message: 'La orden debe estar recibida y con un mecánico válido.' }
+    assignmentFailure({ kind: 'error', title: 'No se pudo traspasar', message: 'La orden debe estar en estado Recibida y tener un responsable con rol MECANICO.' })
   );
 
   const saveDiagnosis = () => run(
-    () => ordersApi.diagnosis(current.id, diagnosis.trim()),
+    () => ordersApi.diagnosis(current.id, diagnosis.trim(), replacedParts.trim()),
     { kind: 'success', title: 'Dictamen guardado', message: 'El diagnóstico técnico quedó registrado.' },
     { kind: 'error', title: 'No se pudo guardar', message: 'Solo el mecánico asignado o el administrador pueden dictaminar.' }
   );
@@ -146,10 +185,17 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
 
   const addEvidence = async (files: File[]) => {
     if (!files.length) return;
+    const mb = 1024 * 1024;
+    if (files.length > 6 - current.evidence.length || files.some((file) => file.size > 15 * mb ||
+      !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) || files.reduce((sum, file) => sum + file.size, 0) > 45 * mb) {
+      setEvidenceError('Revisa el formato, el máximo de seis fotos por orden y los límites de 15 MB por archivo y 45 MB por carga.');
+      return;
+    }
+    setEvidenceError('');
     setPending(true);
     try {
-      await ordersApi.addEvidence(current.id, files);
-      const fresh = await ordersApi.get(current.id);
+      const added = await ordersApi.addEvidence(current.id, files);
+      const fresh = { ...current, evidence: [...current.evidence, ...added] };
       setCurrent(fresh);
       onUpdate(fresh);
       onNotice({ kind: 'success', title: 'Evidencia agregada', message: 'Las fotografías se sumaron a la orden.' });
@@ -206,37 +252,58 @@ export function OrderDetail({ order, roles, username, onClose, onUpdate, onNotic
       </section>
 
       <section className="orderSection"><h3>Evidencia fotográfica ({current.evidence.length}/6)</h3>
-        <div className="evidenceGrid">{current.evidence.map((item) => <a key={item.id} href={ordersApi.evidenceUrl(current.id, item.id)} target="_blank" rel="noreferrer"><img src={ordersApi.evidenceUrl(current.id, item.id)} alt={item.name} /></a>)}</div>
+        <div className="evidenceGrid">{current.evidence.map((item) => <a key={item.id} href={ordersApi.evidenceUrl(current.id, item.id)} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={ordersApi.evidenceUrl(current.id, item.id)} alt={item.name} /></a>)}</div>
         {!current.evidence.length && <p className="hint">Sin evidencia adjunta.</p>}
-        {canManage && !closed && current.evidence.length < 6 && <label className="field"><span className="fieldLabel">Agregar evidencia</span><input className="selectInput" type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => void addEvidence(Array.from(event.target.files ?? []).slice(0, 6 - current.evidence.length))} /></label>}
+        {canManage && !closed && current.evidence.length < 6 && <ImageDropzone label="Agregar evidencia"
+          hint={`Hasta ${6 - current.evidence.length} fotos adicionales, 15 MB cada una y 45 MB por carga`}
+          multiple error={evidenceError} disabled={pending} onFiles={(files) => void addEvidence(files)} />}
       </section>
     </div>}
 
     {tab === 'diagnostico' && <div className="orderPanel">
       <section className="orderSection orderSectionFirst"><h3>Asignación y traspaso</h3>
-        {mechanicsLoaded && mechanics.length === 0 && <div className="orderEmpty">
+        {mechanicsLoadError && <div className="orderEmpty" role="status">
           <Icon name="user" size={20} />
-          <div><strong>No hay mecánicos disponibles</strong><p>Asigna el rol MECANICO a un usuario para vincularlo como responsable de diagnóstico.</p></div>
+          <div><strong>No se pudo cargar la lista de mecánicos</strong><p>Tu sesión debe tener rol ADMINISTRADOR o RECEPCIONISTA. Reintenta la carga; si el problema continúa, vuelve a iniciar sesión.</p></div>
+          <button type="button" className="secondaryActionBtn" onClick={() => setMechanicsReload((value) => value + 1)}>Reintentar</button>
+        </div>}
+        {mechanicsLoaded && !mechanicsLoadError && mechanics.length === 0 && <div className="orderEmpty">
+          <Icon name="user" size={20} />
+          <div><strong>No hay mecánicos disponibles</strong><p>Solo aparecen usuarios con rol MECANICO que no tienen otra orden abierta.</p></div>
           {onAssignRoles && <button type="button" className="secondaryActionBtn" onClick={onAssignRoles}>Ir a Asignar Roles</button>}
         </div>}
         <div className="formRow">
-          <label className="field"><span className="fieldLabel">Mecánico responsable</span><select className="selectInput" value={responsibleId} disabled={!canManage || closed || !mechanics.length} onChange={(event) => setResponsibleId(event.target.value)}><option value="">{mechanics.length ? 'Elige un mecánico…' : 'Sin mecánicos con rol asignado'}</option>{mechanics.map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanic.username}</option>)}</select></label>
+          {canManage && !closed ? <SearchableSelect id="orderMechanic" label="Mecánico responsable"
+            value={responsibleId} options={mechanics.map((mechanic) => ({ value: mechanic.id, label: mechanic.username }))}
+            disabled={!mechanicsLoaded || !mechanics.length || pending} onChange={setResponsibleId}
+            placeholder={mechanicsLoaded ? 'Busca un mecánico disponible…' : 'Cargando disponibilidad…'} />
+            : <p className="hint">Mecánico responsable: {current.responsibleName ?? 'Sin asignar'}</p>}
           <div className="inlineActions">
-            <button type="button" className="secondaryActionBtn" disabled={!canManage || closed || !responsibleId || pending} onClick={() => void assign()}>Asignar</button>
-            <button type="button" className="primaryButton" disabled={!canManage || closed || !responsibleId || pending || current.status !== 'RECIBIDA'} onClick={() => void transfer()}>Traspasar a diagnóstico</button>
+            <button type="button" className="secondaryActionBtn" title={!responsibleId ? 'Selecciona un mecánico responsable' : undefined} disabled={!canManage || closed || !mechanicsLoaded || !mechanics.some((row) => row.id === responsibleId) || pending} onClick={() => void assign()}>Asignar</button>
+            <button type="button" className="primaryButton" title={!responsibleId ? 'Selecciona un mecánico responsable' : current.status !== 'RECIBIDA' ? 'La orden debe estar Recibida' : undefined} disabled={!canManage || closed || !mechanicsLoaded || !mechanics.some((row) => row.id === responsibleId) || pending || current.status !== 'RECIBIDA'} onClick={() => void transfer()}>Traspasar a diagnóstico</button>
           </div>
         </div>
+        {mechanics.length > 0 && !responsibleId && <p className="hint" role="status">Selecciona el mecánico para habilitar Asignar y Traspasar. Si vas a asignarte tú, tu cuenta debe aparecer en esta lista con el rol MECANICO.</p>}
+        {current.status !== 'RECIBIDA' && !closed && <p className="hint" role="status">El traspaso solo está disponible en estado Recibida. Estado actual: {ORDER_STATUS_LABELS[current.status]}.</p>}
         <p className="hint">Traspaso interno: {stamp(current.transferredAt)}. Estado actual: {ORDER_STATUS_LABELS[current.status]}.</p>
       </section>
 
       <section className="orderSection"><h3>Dictamen del experto</h3>
         <label className="field"><span className="fieldLabel">Diagnóstico técnico</span><textarea className="selectInput" rows={6} maxLength={2000} value={diagnosis} disabled={!canDiagnose || closed} onChange={(event) => setDiagnosis(event.target.value)} placeholder="Describe la causa, el trabajo requerido y las observaciones." /></label>
+        <label className="field">
+          <span className="fieldLabel">Refacciones reemplazadas</span>
+          <textarea className="selectInput" rows={3} maxLength={2000} value={replacedParts}
+            readOnly={!canDiagnose || closed} onChange={(event) => setReplacedParts(event.target.value)}
+            placeholder="Indica las piezas y cantidades. Ej. 1 juego de pastillas delanteras." />
+        </label>
         {canDiagnose && !closed && <div className="orderActions"><button type="button" className="secondaryActionBtn" disabled={pending} onClick={() => void saveDiagnosis()}>Guardar dictamen</button></div>}
       </section>
     </div>}
 
     {tab === 'cotizacion' && <div className="orderPanel">
       <section className="orderSection orderSectionFirst"><h3>Refacciones y cotización</h3>
+        {current.replacedParts && <p className="technicalParts"><strong>Refacciones reportadas en diagnóstico</strong><br />{current.replacedParts}</p>}
+        {!canManage && <p className="hint">Puedes registrar las piezas reemplazadas en Diagnóstico. Recepción prepara la cotización.</p>}
         <table className="dataTable quoteTable"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th>{canManage && !closed && <th></th>}</tr></thead><tbody>
           {quote.map((line, index) => <tr key={index}><td><input className="selectInput" value={line.description} disabled={!canManage || closed} maxLength={200} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} /></td><td><input className="selectInput" type="number" min={1} max={999} value={line.quantity} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, quantity: Number(event.target.value) } : row))} /></td><td><input className="selectInput" type="number" min={0} step="0.01" value={line.unitPrice} disabled={!canManage || closed} onChange={(event) => setQuote(quote.map((row, i) => i === index ? { ...row, unitPrice: Number(event.target.value) } : row))} /></td><td className="alignRight">{money.format((line.quantity || 0) * (line.unitPrice || 0))}</td>{canManage && !closed && <td className="rowActions"><button type="button" className="iconAction danger" title="Quitar refacción" aria-label="Quitar refacción" onClick={() => setQuote(quote.filter((_, i) => i !== index))}><Icon name="close" size={16} /></button></td>}</tr>)}
           {!quote.length && <tr><td colSpan={canManage && !closed ? 5 : 4} className="hint">Aún no hay refacciones capturadas.</td></tr>}

@@ -36,6 +36,7 @@ public class ClientRowsCache {
  public RecordDtos.ClientResponse one(ClientRecord client) {
   String name; try { name=crypto.decrypt(client.getNameCiphertext(),client.getNameNonce()); } catch (Exception failed) { name="[protegido]"; }
   String document=""; if (!client.getIdentifications().isEmpty()) { var row=client.getIdentifications().get(0); try { document=crypto.decrypt(row.getValueCiphertext(),row.getValueNonce()); } catch (Exception failed) { document="[protegido]"; } }
+  if (RecordPolicy.LEGACY_EMPTY_DOCUMENT.equals(document)) document = "";
   List<RecordDtos.ClientContactResponse> contacts=new ArrayList<>();
   for (ClientContact contact : client.getContacts()) {
    String value; try { value=crypto.decrypt(contact.getValueCiphertext(),contact.getValueNonce()); } catch (Exception failed) { value="[protegido]"; }

@@ -31,7 +31,7 @@ public final class WorkOrderDtos {
   // Responsable del area de diagnostico. Actor: RECEPCIONISTA.
   public record ResponsibleRequest(@NotNull UUID userId) { }
   // Dictamen del experto. Actor: MECANICO asignado o ADMINISTRADOR.
-  public record DiagnosisRequest(@Size(max = 2000) String diagnosis) { }
+  public record DiagnosisRequest(@Size(max = 2000) String diagnosis, @Size(max = 2000) String replacedParts) { }
   // Cancelacion con motivo. Actor: solo ADMINISTRADOR.
   public record CancelRequest(@NotBlank @Size(max = 280) String reason) { }
   // Entrega final al cliente. Actor: RECEPCIONISTA. Tecnica: fija la fecha de salida real.
@@ -50,7 +50,7 @@ public final class WorkOrderDtos {
   public record OrderResponse(UUID id, String folio, String status, UUID clientId, String clientName,
     UUID vehicleId, String plate, String vin, String brand, String model, short year,
     UUID workshopId, String workshopName, Integer mileageKm, short fuelPercent, String symptoms,
-    LocalDate entryDate, LocalDate exitDate, String diagnosis, UUID responsibleUserId, String responsibleName,
+    LocalDate entryDate, LocalDate exitDate, String diagnosis, String replacedParts, UUID responsibleUserId, String responsibleName,
     String receivedByName, boolean orderConfirmed, Instant transferredAt, Instant quotedAt, Instant deliveredAt,
     Instant cancelledAt, String cancelReason, Instant createdAt, Instant updatedAt,
     BigDecimal subtotal, BigDecimal tax, BigDecimal total, List<OrderItemResponse> items,

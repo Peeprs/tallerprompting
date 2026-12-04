@@ -1,3 +1,4 @@
+import { afterCatalogWrite, readCatalog } from './catalogCache';
 // Actor: ADMINISTRADOR muta; RECEPCIONISTA lista activos para asociar clientes.
 // Cliente HTTP de talleres. Tecnica: ids UUID opacos, foto por multipart, timeout centralizado.
 import { jsonRequest, multipartRequest } from './http';
@@ -33,16 +34,16 @@ function buildWorkshopForm(form: WorkshopForm, photoFile: File | null, removePho
 export const workshopsApi = {
   // Pagina validada de talleres. Actor: rol autorizado. onlyActive filtra para el selector de clientes.
   list: (page = 1, size = WORKSHOP_PAGE_SIZE, onlyActive = false) =>
-    jsonRequest<WorkshopPage>(`workshops?page=${page}&size=${size}&onlyActive=${onlyActive}`, { method: 'GET' }),
+    readCatalog('workshops', `${page}:${size}:${onlyActive}`, () => jsonRequest<WorkshopPage>(`workshops?page=${page}&size=${size}&onlyActive=${onlyActive}`, { method: 'GET' })),
   // Crea taller como ACTIVO. Actor: ADMINISTRADOR. La foto viaja como multipart.
   create: (form: WorkshopForm, photoFile: File | null) =>
-    multipartRequest<{ id: string }>('workshops', buildWorkshopForm(form, photoFile, false), 'POST'),
+    afterCatalogWrite(multipartRequest<{ id: string }>('workshops', buildWorkshopForm(form, photoFile, false), 'POST'), 'workshops', 'clients', 'orders'),
   // Edita taller y cambia estatus. Actor: ADMINISTRADOR. El estatus solo existe en edicion.
   update: (id: string, form: WorkshopForm, photoFile: File | null, removePhoto: boolean) =>
-    multipartRequest<WorkshopItem>(`workshops/${id}?removePhoto=${removePhoto}`, buildWorkshopForm(form, photoFile, removePhoto), 'PUT'),
+    afterCatalogWrite(multipartRequest<WorkshopItem>(`workshops/${id}?removePhoto=${removePhoto}`, buildWorkshopForm(form, photoFile, removePhoto), 'PUT'), 'workshops', 'clients', 'orders'),
   // Elimina taller. Actor: ADMINISTRADOR. 204 sin cuerpo.
-  remove: (id: string) => jsonRequest<void>(`workshops/${id}`, { method: 'DELETE' }),
+  remove: (id: string) => afterCatalogWrite(jsonRequest<void>(`workshops/${id}`, { method: 'DELETE' }), 'workshops', 'clients', 'orders'),
   // Catalogo global de estatus. Actor: rol autorizado. Se reutiliza en talleres y futuros modulos.
   // Tecnica: el front consume GET /estatus y reenvia el id tal cual en el PUT (sin inventar valores).
-  listStatuses: () => jsonRequest<StatusItem[]>('estatus', { method: 'GET' })
+  listStatuses: () => readCatalog('statuses', 'all', () => jsonRequest<StatusItem[]>('estatus', { method: 'GET' }), 300_000)
 };

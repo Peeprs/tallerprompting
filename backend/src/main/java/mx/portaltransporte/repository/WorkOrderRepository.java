@@ -1,5 +1,6 @@
 package mx.portaltransporte.repository;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -7,13 +8,23 @@ import mx.portaltransporte.domain.WorkOrder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
-public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID> {
+public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, JpaSpecificationExecutor<WorkOrder> {
   Page<WorkOrder> findByStatus(String status, Pageable pageable);
   Page<WorkOrder> findByResponsibleId(UUID responsibleId, Pageable pageable);
   Page<WorkOrder> findByResponsibleIdAndStatus(UUID responsibleId, String status, Pageable pageable);
   Page<WorkOrder> findByClientId(UUID clientId, Pageable pageable);
   Page<WorkOrder> findByClientIdAndStatus(UUID clientId, String status, Pageable pageable);
+  @Query("select distinct o.responsible.id from WorkOrder o where o.responsible is not null "
+    + "and o.status not in :closed and (:orderId is null or o.id <> :orderId)")
+  List<UUID> busyMechanicIds(UUID orderId, Collection<String> closed);
+
+  @Lock(LockModeType.PESSIMISTIC_READ)
+  List<WorkOrder> findByResponsibleIdAndIdNotAndStatusNotIn(UUID userId, UUID orderId, Collection<String> closed);
+
   boolean existsByVehicleIdAndStatusNotIn(UUID vehicleId, Collection<String> closedStatuses);
   boolean existsByFolio(String folio);
   List<WorkOrder> findByClientIdOrderByCreatedAtDesc(UUID clientId);

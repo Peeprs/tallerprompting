@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthResponse, Notice, Screen } from '../types';
 import { authApi } from '../api/authApi';
 import { AuthShell } from '../components/AuthShell';
-import { LoginForm } from '../components/LoginForm';
+import { LoginForm, type LoginDesign } from '../components/LoginForm';
 import { RegisterForm } from '../components/RegisterForm';
 import { RecoveryForm } from '../components/RecoveryForm';
 import { NoticeModal } from '../components/NoticeModal';
@@ -10,7 +10,21 @@ import { Toast } from '../components/Toast';
 import { Workspace } from './layouts/Workspace';
 import { trackEvent } from '../telemetry';
 
+const LOGIN_DESIGN_KEY = 'portal.loginDesign';
+
 export function App() {
+  const [loginDesign, setLoginDesign] = useState<LoginDesign>(() => {
+    try {
+      const saved = localStorage.getItem(LOGIN_DESIGN_KEY);
+      return saved === 'classic' ? 'classic' : 'workshop';
+    } catch { return 'workshop'; }
+  });
+
+  const changeLoginDesign = (design: LoginDesign) => {
+    setLoginDesign(design);
+    try { localStorage.setItem(LOGIN_DESIGN_KEY, design); }
+    catch { /* La preferencia sigue activa durante la sesión de la página. */ }
+  };
   const [screen, setScreen] = useState<Screen>('login');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [toast, setToast] = useState<Notice | null>(null);
@@ -18,7 +32,26 @@ export function App() {
   const [sessionReady, setSessionReady] = useState(false);
   const previousAccount = useRef<AuthResponse | null>(null);
   const previousScreen = useRef<Screen | null>(null);
-  const showNotice = (item: Notice) => { setNotice(item); setToast(item); };
+  const showNotice = useCallback((item: Notice) => {
+    if (item.kind === 'error') {
+      setToast(null);
+      setNotice(item);
+    } else setToast(item);
+  }, []);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logout = async () => {
+    setLoggingOut(true);
+    trackEvent('auth.logout.requested');
+    try {
+      await authApi.logout();
+      setAccount(null);
+      setScreen('login');
+      setNotice(null);
+      showNotice({ kind: 'info', title: 'Sesión cerrada', message: 'Tu acceso se cerró correctamente.' });
+    } catch {
+      showNotice({ kind: 'error', title: 'No se pudo cerrar sesión', message: 'Comprueba tu conexión e inténtalo de nuevo.' });
+    } finally { setLoggingOut(false); }
+  };
   useEffect(() => {
     let active = true;
     void authApi.session()
@@ -37,10 +70,10 @@ export function App() {
     previousAccount.current = account;
   }, [account]);
   if (!sessionReady) return <AuthShell><div className="authCard" role="status" aria-live="polite">Comprobando sesión…</div></AuthShell>;
-  if (account) return <><Workspace account={account} onNotice={showNotice} onLogout={() => { trackEvent('auth.logout.requested'); setAccount(null); setScreen('login'); showNotice({ kind: 'info', title: 'Sesión cerrada', message: 'Tu acceso se cerró correctamente.' }); }} /><Toast notice={toast} /><NoticeModal notice={notice} onClose={() => setNotice(null)} /></>;
+  if (account) return <><Workspace key={account.displayName} account={account} onNotice={showNotice} onLogout={() => void logout()} loggingOut={loggingOut} /><Toast notice={toast} /><NoticeModal notice={notice} onClose={() => setNotice(null)} /></>;
   return <>
-    <AuthShell>
-      {screen === 'login' && <LoginForm onNavigate={setScreen} onNotice={showNotice} onAuthenticated={setAccount} />}
+    <AuthShell design={screen === 'login' ? loginDesign : 'classic'}>
+      {screen === 'login' && <LoginForm design={loginDesign} onDesignChange={changeLoginDesign} onNavigate={setScreen} onNotice={showNotice} onAuthenticated={setAccount} />}
       {screen === 'register' && <RegisterForm onBack={() => { setNotice(null); setScreen('login'); }} onNotice={showNotice} />}
       {screen === 'recovery' && <RecoveryForm onBack={() => setScreen('login')} onNotice={showNotice} />}
     </AuthShell>

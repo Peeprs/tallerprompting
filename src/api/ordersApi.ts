@@ -1,3 +1,4 @@
+import { afterCatalogWrite, readCatalog } from './catalogCache';
 // Actor: RECEPCIONISTA registra/corrige, ADMINISTRADOR cancela, MECANICO dictamina.
 // Cliente HTTP de órdenes de taller. Técnica: mismo origen, cookie de sesión y timeout compartido.
 import { fetchWithTimeout, mapStatusError, multipartRequest } from './http';
@@ -42,6 +43,7 @@ export interface OrderRow {
   entryDate: string;
   exitDate: string | null;
   diagnosis: string | null;
+  replacedParts: string | null;
   responsibleUserId: string | null;
   responsibleName: string | null;
   receivedByName: string;
@@ -109,31 +111,32 @@ const download = async (path: string, method: 'GET' | 'POST'): Promise<Blob> => 
 };
 
 export const ordersApi = {
-  list: (page = 1, size = ORDER_PAGE_SIZE, status?: string, clientId?: string) => {
+  list: (page = 1, size = ORDER_PAGE_SIZE, status?: string, clientId?: string, search?: string) => {
     const query = new URLSearchParams({ page: String(page), size: String(size) });
     if (status) query.set('status', status);
     if (clientId) query.set('clientId', clientId);
-    return request<OrderPage>(`orders?${query.toString()}`, { method: 'GET' });
+    if (search) query.set('search', search);
+    return readCatalog('orders', query.toString(), () => request<OrderPage>(`orders?${query}`, { method: 'GET' }));
   },
   get: (id: string) => request<OrderRow>(`orders/${id}`, { method: 'GET' }),
-  mechanics: () => request<Mechanic[]>('orders/mechanics', { method: 'GET' }),
-  create: (order: Record<string, unknown>, evidence: File[]) => multipartRequest<OrderRow>('orders', form(order, evidence), 'POST'),
-  update: (id: string, order: Record<string, unknown>) => request<OrderRow>(`orders/${id}`, { method: 'PUT', body: JSON.stringify(order) }),
+  mechanics: (orderId: string) => readCatalog('mechanics', orderId, () => request<Mechanic[]>(`orders/mechanics?orderId=${encodeURIComponent(orderId)}`, { method: 'GET' }), 10_000),
+  create: (order: Record<string, unknown>, evidence: File[]) => afterCatalogWrite(multipartRequest<OrderRow>('orders', form(order, evidence), 'POST'), 'orders'),
+  update: (id: string, order: Record<string, unknown>) => afterCatalogWrite(request<OrderRow>(`orders/${id}`, { method: 'PUT', body: JSON.stringify(order) }), 'orders'),
   addEvidence: (id: string, files: File[]) => {
     const data = new FormData();
     files.forEach((file) => data.append('evidence', file));
-    return multipartRequest<EvidenceItem[]>(`orders/${id}/evidence`, data, 'POST');
+    return afterCatalogWrite(multipartRequest<EvidenceItem[]>(`orders/${id}/evidence`, data, 'POST'), 'orders');
   },
-  assignResponsible: (id: string, userId: string) => request<OrderRow>(`orders/${id}/responsible`, { method: 'PATCH', body: JSON.stringify({ userId }) }),
-  transfer: (id: string, userId: string) => request<OrderRow>(`orders/${id}/transfer`, { method: 'PATCH', body: JSON.stringify({ userId }) }),
-  diagnosis: (id: string, diagnosis: string) => request<OrderRow>(`orders/${id}/diagnosis`, { method: 'PATCH', body: JSON.stringify({ diagnosis }) }),
-  saveQuote: (id: string, items: QuoteLine[]) => request<OrderRow>(`orders/${id}/quote`, { method: 'PUT', body: JSON.stringify({ items }) }),
-  confirmQuote: (id: string) => request<OrderRow>(`orders/${id}/quote/confirm`, { method: 'PATCH' }),
+  assignResponsible: (id: string, userId: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/responsible`, { method: 'PATCH', body: JSON.stringify({ userId }) }), 'orders', 'mechanics'),
+  transfer: (id: string, userId: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/transfer`, { method: 'PATCH', body: JSON.stringify({ userId }) }), 'orders', 'mechanics'),
+  diagnosis: (id: string, diagnosis: string, replacedParts: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/diagnosis`, { method: 'PATCH', body: JSON.stringify({ diagnosis, replacedParts }) }), 'orders'),
+  saveQuote: (id: string, items: QuoteLine[]) => afterCatalogWrite(request<OrderRow>(`orders/${id}/quote`, { method: 'PUT', body: JSON.stringify({ items }) }), 'orders'),
+  confirmQuote: (id: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/quote/confirm`, { method: 'PATCH' }), 'orders'),
   saveSignatures: (id: string, clientSignature: string | null, businessSignature: string | null) =>
-    request<OrderRow>(`orders/${id}/signatures`, { method: 'PATCH', body: JSON.stringify({ clientSignature, businessSignature }) }),
-  deliver: (id: string, exitDate: string | null) => request<OrderRow>(`orders/${id}/deliver`, { method: 'PATCH', body: JSON.stringify({ exitDate }) }),
-  cancel: (id: string, reason: string) => request<OrderRow>(`orders/${id}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason }) }),
-  generatePdf: (id: string) => download(`orders/${id}/pdf`, 'POST'),
+    afterCatalogWrite(request<OrderRow>(`orders/${id}/signatures`, { method: 'PATCH', body: JSON.stringify({ clientSignature, businessSignature }) }), 'orders'),
+  deliver: (id: string, exitDate: string | null) => afterCatalogWrite(request<OrderRow>(`orders/${id}/deliver`, { method: 'PATCH', body: JSON.stringify({ exitDate }) }), 'orders', 'mechanics'),
+  cancel: (id: string, reason: string) => afterCatalogWrite(request<OrderRow>(`orders/${id}/cancel`, { method: 'PATCH', body: JSON.stringify({ reason }) }), 'orders', 'mechanics'),
+  generatePdf: (id: string) => afterCatalogWrite(download(`orders/${id}/pdf`, 'POST'), 'orders'),
   pdf: (id: string) => download(`orders/${id}/pdf`, 'GET'),
   evidenceUrl: (orderId: string, evidenceId: string) => `/api/v1/orders/${orderId}/evidence/${evidenceId}`
 };

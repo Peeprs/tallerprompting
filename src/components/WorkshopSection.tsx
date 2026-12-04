@@ -17,42 +17,42 @@ export function WorkshopSection({ canMutate, onNotice }: { canMutate: boolean; o
   const [editing, setEditing] = useState<WorkshopItem | null>(null);
   const [confirmWorkshop, setConfirmWorkshop] = useState<WorkshopItem | null>(null);
   const [pending, setPending] = useState(false);
-  const pageCache = useRef(new Map<number, WorkshopPage>());
+  const requestNumber = useRef(0);
 
-  // Evicta el cache de paginas al mutar. Actor: sistema. Tecnica: invalidacion por evento, no por tiempo.
-  const evictPages = () => pageCache.current.clear();
-
-  // Carga una pagina validada. Actor: sistema. Tecnica: valida front, cache-aside, luego red.
   const loadPage = async (requested: number) => {
     const total = page?.totalPages ?? 0;
     if (!isValidPage(requested, total)) return;
-    const cached = pageCache.current.get(requested);
-    if (cached) {
-      setPage(cached);
-      setCurrent(requested);
-      return;
-    }
+    const request = ++requestNumber.current;
     setPending(true);
     try {
       const fresh = await workshopsApi.list(requested, WORKSHOP_PAGE_SIZE, false);
-      pageCache.current.set(requested, fresh);
+      if (request !== requestNumber.current) return;
       setPage(fresh);
       setCurrent(requested);
     } catch (error) {
+      if (request !== requestNumber.current) return;
       const code = error instanceof Error ? error.message : '';
       if (code === 'FORBIDDEN_ROLE') onNotice({ kind: 'error', title: 'Sin permiso', message: 'No tienes el rol para ver talleres.' });
       else if (code === 'NETWORK_UNAVAILABLE' || code === 'REQUEST_TIMEOUT') onNotice({ kind: 'error', title: 'Servidor no disponible', message: 'Verifica que el backend esté corriendo e intenta de nuevo.' });
       else onNotice({ kind: 'error', title: 'Sin acceso', message: 'No se pudo cargar la página de talleres.' });
     } finally {
-      setPending(false);
+      if (request === requestNumber.current) setPending(false);
     }
   };
-  useEffect(() => { void loadPage(1); }, []);
+  useEffect(() => { void loadPage(1); return () => { requestNumber.current += 1; }; }, []);
 
   // Recarga tras mutar. Actor: sistema. Tecnica: evicta y vuelve a la pagina actual (o la primera).
   const reload = (target = current) => {
-    evictPages();
     void loadPage(Math.max(1, target));
+  };
+
+  const patchRow = (id: string, changes: Partial<WorkshopItem>) => {
+    requestNumber.current += 1;
+    setPending(false);
+    setPage((previous) => previous && {
+      ...previous,
+      content: previous.content.map((row) => row.id === id ? { ...row, ...changes } : row)
+    });
   };
 
   // Elimina por id opaco. Actor: ADMINISTRADOR. Tecnica: 403 muestra el modal de permiso.
@@ -61,7 +61,12 @@ export function WorkshopSection({ canMutate, onNotice }: { canMutate: boolean; o
       await workshopsApi.remove(workshop.id);
       onNotice({ kind: 'success', title: 'Taller eliminado', message: `El taller ${workshop.workshopName} quedó fuera del registro.` });
       setConfirmWorkshop(null);
-      reload();
+      setPage((previous) => previous && {
+        ...previous,
+        content: previous.content.filter((row) => row.id !== workshop.id),
+        totalElements: Math.max(0, previous.totalElements - 1)
+      });
+      reload(page?.content.length === 1 ? current - 1 : current);
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       setConfirmWorkshop(null);
@@ -77,10 +82,16 @@ export function WorkshopSection({ canMutate, onNotice }: { canMutate: boolean; o
 
   return <section className="rolesSection">
     {canMutate && <button className="primaryButton" onClick={() => { setEditing(null); setShowForm(true); }}><Icon name="wrench" size={18} /> Registrar taller</button>}
-    {canMutate && (showForm || editing) && <WorkshopDialog initial={editing ?? undefined} onNotice={onNotice} onClose={() => { setShowForm(false); setEditing(null); }} onSaved={() => { setShowForm(false); setEditing(null); reload(editing ? current : 1); }} />}
+    {canMutate && (showForm || editing) && <WorkshopDialog initial={editing ?? undefined} onNotice={onNotice} onClose={() => { setShowForm(false); setEditing(null); }} onSaved={(saved) => {
+      setShowForm(false);
+      setEditing(null);
+      if (saved && editing?.workshopName === saved.workshopName) patchRow(saved.id, saved);
+      else reload(editing ? current : 1);
+    }} />}
     <article className="dataCard">
       <div className="tableHeader"><h3>Talleres registrados ({totalElements})</h3>
         {totalPages > 0 && <p className="hint">Página {current} de {totalPages}</p>}</div>
+      <div className="catalogTableScroll" role="region" tabIndex={0} aria-label="Listado de talleres">
       <table className="dataTable"><thead><tr><th>Foto</th><th>Nombre del taller</th><th>Correo</th><th>Estatus</th>{canMutate && <th>Acciones</th>}</tr></thead><tbody>
         {workshops.map((workshop) => <tr key={workshop.id}>
           <td>{workshop.photoUrl ? <img className="tablePhoto" src={workshop.photoUrl} alt={`Foto de ${workshop.workshopName}`} /> : <span className="photoEmpty"><Icon name="image" size={18} /></span>}</td>
@@ -93,6 +104,7 @@ export function WorkshopSection({ canMutate, onNotice }: { canMutate: boolean; o
           </td>}
         </tr>)}
       </tbody></table>
+      </div>
       {!workshops.length && !pending && <p className="hint">Aún no hay talleres. Registra el primero con el botón superior.</p>}
       {pending && <p className="hint">Cargando página…</p>}
       <Pager current={current} totalPages={totalPages} label="Paginación de talleres" onPage={(number) => void loadPage(number)} />

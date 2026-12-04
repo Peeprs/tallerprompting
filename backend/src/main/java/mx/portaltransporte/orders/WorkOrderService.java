@@ -7,9 +7,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import jakarta.persistence.criteria.Predicate;
 import mx.portaltransporte.domain.*;
 import mx.portaltransporte.domain.factory.*;
 import mx.portaltransporte.repository.*;
@@ -77,20 +80,35 @@ public class WorkOrderService {
 
   // Pagina ordenes segun rol. Actor: ADMINISTRADOR/RECEPCIONISTA ven todas; MECANICO solo las asignadas.
   @Transactional(readOnly = true)
-  public WorkOrderDtos.OrderPageResponse list(int page, int size, String status, UUID clientId, String actorId) {
+  public WorkOrderDtos.OrderPageResponse list(int page, int size, String status, UUID clientId, String search, String actorId) {
     validatePage(page, size);
     UserAccount actor = actor(actorId);
     String normalized = normalizeStatus(status);
     Pageable pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-    Page<WorkOrder> found;
-    if (isMechanicOnly(actor)) {
-      found = normalized == null ? orders.findByResponsibleId(actor.getId(), pageable) : orders.findByResponsibleIdAndStatus(actor.getId(), normalized, pageable);
-    } else if (clientId != null) {
-      found = normalized == null ? orders.findByClientId(clientId, pageable) : orders.findByClientIdAndStatus(clientId, normalized, pageable);
-    } else {
-      found = normalized == null ? orders.findAll(pageable) : orders.findByStatus(normalized, pageable);
+    String term = Objects.toString(search, "").strip().toUpperCase(Locale.ROOT);
+    if (term.length() > 32) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search");
+    boolean mechanic = isMechanicOnly(actor);
+    Page<WorkOrder> found = orders.findAll((root, query, criteria) -> {
+      List<Predicate> filters = new ArrayList<>();
+      if (mechanic) filters.add(criteria.equal(root.get("responsible").get("id"), actor.getId()));
+      if (clientId != null) filters.add(criteria.equal(root.get("client").get("id"), clientId));
+      if (normalized != null) filters.add(criteria.equal(root.get("status"), normalized));
+      if (!term.isEmpty()) {
+        filters.add(criteria.or(
+          criteria.gt(criteria.locate(root.get("folio"), term), 0),
+          criteria.gt(criteria.locate(root.get("vehicle").get("plate"), term), 0)));
+      }
+      return criteria.and(filters.toArray(Predicate[]::new));
+    }, pageable);
+    List<UUID> ids = found.getContent().stream().map(WorkOrder::getId).toList();
+    List<WorkOrderDtos.OrderResponse> content = List.of();
+    if (!ids.isEmpty()) {
+      var rows = items.findByWorkOrderIdInOrderByPositionAsc(ids).stream()
+        .collect(Collectors.groupingBy(row -> row.getWorkOrder().getId()));
+      var photos = evidence.findMetadata(ids).stream().collect(Collectors.groupingBy(WorkOrderEvidenceRepository.EvidenceMetadata::getOrderId));
+      content = found.getContent().stream().map(order -> toResponse(order,
+        rows.getOrDefault(order.getId(), List.of()), photos.getOrDefault(order.getId(), List.of()))).toList();
     }
-    List<WorkOrderDtos.OrderResponse> content = found.getContent().stream().map(this::toResponse).toList();
     return new WorkOrderDtos.OrderPageResponse(content, page, size, found.getTotalElements(), found.getTotalPages());
   }
 
@@ -145,7 +163,7 @@ public class WorkOrderService {
     UserAccount actor = actor(actorId);
     WorkOrder order = load(id);
     requireOpen(order);
-    order.assignResponsible(mechanic(userId));
+    order.assignResponsible(availableMechanic(userId, id));
     WorkOrder saved = orders.save(order);
     audit(saved.getClient(), WorkOrderPolicy.HISTORY_ORDER_UPDATED, "Responsable asignado a " + saved.getFolio(), actor);
     return toResponse(saved);
@@ -157,19 +175,19 @@ public class WorkOrderService {
     WorkOrder order = load(id);
     requireOpen(order);
     if (!WorkOrderPolicy.STATUS_RECEIVED.equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Order is not in reception");
-    order.transferToDiagnosis(mechanic(userId));
+    order.transferToDiagnosis(availableMechanic(userId, id));
     WorkOrder saved = orders.save(order);
     audit(saved.getClient(), WorkOrderPolicy.HISTORY_ORDER_UPDATED, "Traspaso a diagnostico de " + saved.getFolio(), actor);
     return toResponse(saved);
   }
 
   // Registra el dictamen tecnico. Actor: MECANICO asignado o ADMINISTRADOR. Tecnica: sin cambiar de estado.
-  public WorkOrderDtos.OrderResponse diagnosis(UUID id, String diagnosis, String actorId) {
+  public WorkOrderDtos.OrderResponse diagnosis(UUID id, WorkOrderDtos.DiagnosisRequest request, String actorId) {
     UserAccount actor = actor(actorId);
     WorkOrder order = load(id);
     requireOpen(order);
     if (!isAdmin(actor) && !isAssignedMechanic(order, actor)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the assigned mechanic can diagnose");
-    order.setDiagnosis(diagnosis);
+    order.setDiagnosis(request.diagnosis(), request.replacedParts());
     WorkOrder saved = orders.save(order);
     audit(saved.getClient(), WorkOrderPolicy.HISTORY_ORDER_UPDATED, "Dictamen registrado en " + saved.getFolio(), actor);
     return toResponse(saved);
@@ -287,8 +305,11 @@ public class WorkOrderService {
 
   // Mecanicos disponibles para asignar. Actor: RECEPCIONISTA. Tecnica: solo usuarios con rol MECANICO.
   @Transactional(readOnly = true)
-  public List<WorkOrderDtos.MechanicResponse> mechanics() {
-    return users.findByRolesNameOrderByUsernameAsc("MECANICO").stream().map(user -> new WorkOrderDtos.MechanicResponse(user.getId(), user.getUsername())).toList();
+  public List<WorkOrderDtos.MechanicResponse> mechanics(UUID orderId) {
+    var busy = new HashSet<>(orders.busyMechanicIds(orderId, WorkOrderPolicy.CLOSED_STATUSES));
+    return users.findByRolesNameOrderByUsernameAsc("MECANICO").stream()
+      .filter(user -> user.getStatus() == UserStatus.ACTIVE && !busy.contains(user.getId()))
+      .map(user -> new WorkOrderDtos.MechanicResponse(user.getId(), user.getUsername())).toList();
   }
 
   // Resuelve la siguiente secuencia diaria. Actor: sistema. Tecnica: contador bloqueado y formato OT-AAAAMMDD-NNN.
@@ -307,9 +328,12 @@ public class WorkOrderService {
     catch (IllegalArgumentException invalid) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown actor"); }
   }
 
-  private UserAccount mechanic(UUID userId) {
-    UserAccount user = users.findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible not found"));
-    if (!hasRole(user, "MECANICO")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible must be a mechanic");
+  private UserAccount availableMechanic(UUID userId, UUID orderId) {
+    UserAccount user = users.findForAssignment(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible not found"));
+    if (user.getStatus() != UserStatus.ACTIVE || !hasRole(user, "MECANICO")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Responsible must be a mechanic");
+    if (!orders.findByResponsibleIdAndIdNotAndStatusNotIn(userId, orderId, WorkOrderPolicy.CLOSED_STATUSES).isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Mechanic already has an open order");
+    }
     return user;
   }
 
@@ -383,16 +407,19 @@ public class WorkOrderService {
   }
 
   private WorkOrderDtos.OrderResponse toResponse(WorkOrder order) {
-    List<WorkOrderItem> rows = items.findByWorkOrderIdOrderByPositionAsc(order.getId());
-    List<WorkOrderEvidence> photos = evidence.findByWorkOrderIdOrderByPositionAsc(order.getId());
+    return toResponse(order, items.findByWorkOrderIdOrderByPositionAsc(order.getId()), evidence.findMetadata(List.of(order.getId())));
+  }
+
+  private WorkOrderDtos.OrderResponse toResponse(WorkOrder order, List<WorkOrderItem> rows,
+      List<WorkOrderEvidenceRepository.EvidenceMetadata> photos) {
     Totals totals = totals(rows);
     List<WorkOrderDtos.OrderItemResponse> itemRows = rows.stream().map(row -> new WorkOrderDtos.OrderItemResponse(row.getId(), row.getDescription(), row.getQuantity(), row.getUnitPrice(), row.getLineTotal())).toList();
-    List<WorkOrderDtos.EvidenceResponse> evidenceRows = photos.stream().map(row -> new WorkOrderDtos.EvidenceResponse(row.getId(), row.getPosition(), row.getEvidenceName(), row.getEvidenceMime())).toList();
+    List<WorkOrderDtos.EvidenceResponse> evidenceRows = photos.stream().map(row -> new WorkOrderDtos.EvidenceResponse(row.getId(), row.getPosition(), row.getName(), row.getMimeType())).toList();
     Vehicle vehicle = order.getVehicle();
     return new WorkOrderDtos.OrderResponse(order.getId(), order.getFolio(), order.getStatus(), order.getClient().getId(), clientName(order.getClient()),
       vehicle.getId(), vehicle.getPlate(), vehicle.getVin(), vehicle.getBrand(), vehicle.getModel(), vehicle.getYear(),
       order.getWorkshop() == null ? null : order.getWorkshop().getId(), workshopName(order.getWorkshop()),
-      order.getMileageKm(), order.getFuelPercent(), order.getSymptoms(), order.getEntryDate(), order.getExitDate(), order.getDiagnosis(),
+      order.getMileageKm(), order.getFuelPercent(), order.getSymptoms(), order.getEntryDate(), order.getExitDate(), order.getDiagnosis(), order.getReplacedParts(),
       order.getResponsible() == null ? null : order.getResponsible().getId(), order.getResponsible() == null ? null : order.getResponsible().getUsername(),
       order.getReceivedBy().getUsername(), order.isOrderConfirmed(), order.getTransferredAt(), order.getQuotedAt(), order.getDeliveredAt(),
       order.getCancelledAt(), order.getCancelReason(), order.getCreatedAt(), order.getUpdatedAt(),

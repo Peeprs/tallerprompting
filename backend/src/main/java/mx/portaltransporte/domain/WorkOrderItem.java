@@ -25,6 +25,7 @@ public class WorkOrderItem {
     this.quantity = quantity; this.unitPrice = unitPrice;
   }
 
+  public WorkOrder getWorkOrder() { return workOrder; }
   public UUID getId() { return id; }
   public short getPosition() { return position; }
   public String getDescription() { return description; }

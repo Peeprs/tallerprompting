@@ -3,7 +3,7 @@ import jakarta.validation.constraints.*;
 import java.util.UUID;
 public final class RecordDtos {
  private RecordDtos() { }
- public record CreateClientRequest(@NotBlank @Size(min=3,max=150) String name, @NotBlank @Pattern(regexp="^[A-Za-z0-9]{10,18}$") String document, @NotBlank String email, UUID workshopId, java.util.List<String> contacts, java.util.List<SecondaryContactDto> secondaryContacts) { }
+ public record CreateClientRequest(@NotBlank @Size(min=3,max=150) String name, @Pattern(regexp="^(?:[A-Za-z0-9]{10,18})?$") String document, @NotBlank String email, UUID workshopId, java.util.List<String> contacts, java.util.List<SecondaryContactDto> secondaryContacts) { }
  // Contacto secundario/referencia con nombre completo y celular. Actor: RECEPCIONISTA. Tecnica: el telefono exacto se valida en servicio.
  public record SecondaryContactDto(@NotBlank @Size(min=3,max=80) String name, @NotBlank String phone) { }
  // Alta UC-CV-01 exige taller activo y un contacto. Actor: RECEPCIONISTA o ADMINISTRADOR. Tecnica: contacts lista N medios.
@@ -11,7 +11,7 @@ public final class RecordDtos {
  public record CreateVehicleRequest(@NotBlank @Pattern(regexp=VehiclePolicy.PLATE_PATTERN) String plate, @NotBlank @Size(min=VehiclePolicy.VIN_LENGTH,max=VehiclePolicy.VIN_LENGTH) @Pattern(regexp=VehiclePolicy.VIN_PATTERN) String vin, @NotBlank @Size(max=60) String brand, @NotBlank @Size(max=60) String model, @NotNull @Min(1900) @Max(2099) Integer year, @Min(0) Integer mileageKm) { }
  // Edicion de vehiculo con las mismas reglas. Actor: RECEPCIONISTA o ADMINISTRADOR. Tecnica: reutiliza el patron de placa.
  public record UpdateVehicleRequest(@NotBlank @Pattern(regexp=VehiclePolicy.PLATE_PATTERN) String plate, @NotBlank @Size(min=VehiclePolicy.VIN_LENGTH,max=VehiclePolicy.VIN_LENGTH) @Pattern(regexp=VehiclePolicy.VIN_PATTERN) String vin, @NotBlank @Size(max=60) String brand, @NotBlank @Size(max=60) String model, @NotNull @Min(1900) @Max(2099) Integer year, @Min(0) Integer mileageKm) { }
- public record UpdateClientRequest(@NotBlank @Size(min=3,max=150) String name, @NotBlank @Pattern(regexp="^[A-Za-z0-9]{10,18}$") String document, @NotBlank String email, UUID workshopId, java.util.List<String> contacts, java.util.List<SecondaryContactDto> secondaryContacts) { }
+ public record UpdateClientRequest(@NotBlank @Size(min=3,max=150) String name, @Pattern(regexp="^(?:[A-Za-z0-9]{10,18})?$") String document, @NotBlank String email, UUID workshopId, java.util.List<String> contacts, java.util.List<SecondaryContactDto> secondaryContacts) { }
  // Contacto con nombre de referencia para la tabla. Actor: sistema. Tecnica: principal primero.
  public record ClientContactResponse(String name, String value, boolean primary) { }
  public record ClientResponse(UUID id, String name, String document, java.util.List<ClientContactResponse> contacts, UUID workshopId, String workshopName, String statusCode, String statusLabel) { }

@@ -50,6 +50,9 @@ public class WorkOrderPdfService {
       document.add(new Paragraph("Kilometraje: " + (order.getMileageKm() == null ? "No registrado" : order.getMileageKm() + " km") + "    Combustible: " + order.getFuelPercent() + "%", body));
       document.add(new Paragraph("Síntomas reportados: " + order.getSymptoms(), body));
       document.add(new Paragraph("Diagnóstico: " + (order.getDiagnosis() == null || order.getDiagnosis().isBlank() ? "Pendiente" : order.getDiagnosis()), body));
+      if (order.getReplacedParts() != null && !order.getReplacedParts().isBlank()) {
+        document.add(new Paragraph("Refacciones reemplazadas: " + order.getReplacedParts(), body));
+      }
       document.add(new Paragraph("Recibió: " + order.getReceivedBy().getUsername() + "    Responsable de diagnóstico: " + (responsibleName == null ? "Sin asignar" : responsibleName), body));
       document.add(new Paragraph(" "));
       document.add(new Paragraph("Refacciones y servicios", subtitle));

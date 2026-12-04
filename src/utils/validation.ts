@@ -169,3 +169,8 @@ export const isValidRelationship = (value: string) =>
 // Paginacion validada de clientes. Actor: sistema. Tecnica: pagina base 1, espejo del backend.
 export const isValidPage = (page: number, totalPages: number) =>
   Number.isInteger(page) && page >= 1 && (totalPages <= 0 || page <= totalPages);
+
+
+export function focusInvalidField(form: HTMLFormElement) {
+  requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+}

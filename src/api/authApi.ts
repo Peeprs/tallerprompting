@@ -1,3 +1,4 @@
+import { clearCatalogCache } from './catalogCache';
 // Actor: visitante sin cuenta y usuario sin acceso.
 // Cliente HTTP de autenticacion. Tecnica: rutas relativas, sesion por cookie HttpOnly, timeout de 12 s.
 import type { AuthResponse } from '../types';
@@ -26,8 +27,11 @@ interface RecoveryRequestResponse { devToken?: string }
 export const authApi = {
   // Autentica usuario registrado. Actor: usuario con cuenta.
   login: async (identifier: string, password: string): Promise<AuthResponse> => {
-    return request<AuthResponse>('auth/login', { identifier, password });
+    const account = await request<AuthResponse>('auth/login', { identifier, password });
+    clearCatalogCache();
+    return account;
   },
+  logout: async () => { await request<void>('auth/logout', {}); clearCatalogCache(); },
   // Recupera la sesion vigente desde la cookie HttpOnly. Actor: usuario con cuenta.
   session: async (): Promise<AuthResponse | null> => {
     const response = await fetchWithTimeout('/api/v1/auth/session', { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } });

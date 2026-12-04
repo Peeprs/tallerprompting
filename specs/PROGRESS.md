@@ -41,6 +41,11 @@ Seguimiento por módulo. Cada fila indica si la tarea se completó con éxito, q
 - Hasta 3 fotos PNG/JPG/WebP de 15 MB por imagen, persistidas en `vehicle_photo`; fotos nuevas reemplazan las previas al editar: implementado; migración V10 y aceptación pendientes en instancia del usuario.
 - Asociación desde la tabla de vehículos con selector de clientes activos, estado visual y confirmación al desvincular; mantiene el historial y permite una sola asignación activa por vehículo: implementado; aceptación manual pendiente.
 
+## Órdenes
+- API: ADMINISTRADOR pudo asignar a AxelT (con rol MECANICO) y traspasar una orden QA en producción.
+- UI: al cargar responsables, preselecciona al usuario actual si tiene MECANICO y la orden aún no tiene responsable; separa error de carga, falta de selección y estado no transferible.
+- `npm run build`: correcto. Falta publicar el frontend y comprobar visualmente en producción.
+
 ## Clientes
 - Alta con nombre normalizado a minúsculas, contactos principales + N secundarios (Nombre Completo | Teléfono Celular, cifrado AES-GCM): éxito.
 - Edición sin cambiar el id, con trazabilidad en `client_history` (CREADO, ACTUALIZADO, BAJA, REACTIVADO, VEHICULO_ASOCIADO, VEHICULO_DESVINCULADO): éxito.

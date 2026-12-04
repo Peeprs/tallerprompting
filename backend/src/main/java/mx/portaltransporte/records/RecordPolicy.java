@@ -3,6 +3,7 @@ package mx.portaltransporte.records;
 // Actor: RECEPCIONISTA y ADMINISTRADOR registran fichas.
 // Constantes de fichas. Tecnica: evita literales duplicados en servicio y controlador.
 public final class RecordPolicy {
+  static final String LEGACY_EMPTY_DOCUMENT = "SNIDENTIFICADOR01";
     // Tipo de cliente persona. Tecnica: valor unico de catalogo.
     public static final String PERSON_TYPE = "PERSON";
     // Tipo de identificacion generica. Tecnica: catalogo minimo ampliable.

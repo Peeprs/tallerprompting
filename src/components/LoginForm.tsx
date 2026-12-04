@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import { authApi } from '../api/authApi';
 import type { AuthResponse, FieldErrors, Notice } from '../types';
-import { validateLogin } from '../utils/validation';
+import { validateLogin, focusInvalidField } from '../utils/validation';
 import { FormField } from './FormField';
 
-interface Props { onNavigate: (screen: 'register' | 'recovery') => void; onNotice: (notice: Notice) => void; onAuthenticated: (response: AuthResponse) => void; }
+export type LoginDesign = 'workshop' | 'classic';
 
-export function LoginForm({ onNavigate, onNotice, onAuthenticated }: Props) {
+interface Props { design: LoginDesign; onDesignChange: (design: LoginDesign) => void; onNavigate: (screen: 'register' | 'recovery') => void; onNotice: (notice: Notice) => void; onAuthenticated: (response: AuthResponse) => void; }
+
+export function LoginForm({ design, onDesignChange, onNavigate, onNotice, onAuthenticated }: Props) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [pending, setPending] = useState(false);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextErrors = validateLogin(identifier, password);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) { onNotice({ kind: 'error', title: 'Revisa tus datos', message: 'Completa los campos señalados para continuar.' }); return; }
+    if (Object.keys(nextErrors).length) { focusInvalidField(event.currentTarget); return; }
     setPending(true);
     try {
       const account = await authApi.login(identifier.trim(), password);
@@ -36,13 +38,21 @@ export function LoginForm({ onNavigate, onNotice, onAuthenticated }: Props) {
   };
 
   return <div className="authCard">
-    <header><p className="eyebrow">Bienvenido</p><h2>Inicia sesión</h2><p>Ingresa con las credenciales asignadas a tu cuenta.</p></header>
+    <header>{design === 'classic' && <p className="eyebrow">Bienvenido</p>}<h2>Inicia sesión</h2><p>Ingresa con las credenciales asignadas a tu cuenta.</p></header>
     <form noValidate onSubmit={submit}>
+      {Object.keys(errors).length > 0 && <p className="fieldError" role="alert">Revisa los campos marcados.</p>}
       <FormField id="identifier" label="Usuario o correo electrónico" value={identifier} onChange={setIdentifier} error={errors.identifier} autoComplete="username" />
       <FormField id="password" label="Contraseña" value={password} onChange={setPassword} error={errors.password} type="password" autoComplete="current-password" />
       <button type="button" className="textButton alignRight" onClick={() => onNavigate('recovery')}>¿Olvidaste tu contraseña?</button>
       <button className="primaryButton fullWidth" disabled={pending}>{pending ? 'Verificando acceso…' : 'Ingresar al sistema'}</button>
     </form>
     <footer>¿Aún no tienes cuenta? <button className="inlineButton" onClick={() => onNavigate('register')}>Solicitar registro</button></footer>
+    <label className="loginDesignSwitch">
+      Diseño de acceso
+      <select value={design} onChange={(event) => onDesignChange(event.target.value as LoginDesign)}>
+        <option value="workshop">Taller</option>
+        <option value="classic">Original</option>
+      </select>
+    </label>
   </div>;
 }

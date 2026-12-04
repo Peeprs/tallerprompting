@@ -10,13 +10,14 @@ import mx.portaltransporte.security.CryptoService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration
 public class AdminSeedConfiguration {
   // Crea el administrador inicial si hay credenciales en env. Actor: sistema. Tecnica: idempotente por username.
   // Si el usuario ya existe pero sin ADMINISTRADOR, lo repara. Tecnica: garantiza un admin alcanzable.
-  @Bean CommandLineRunner seedAdmin(UserAccountRepository users, RoleRepository roles, PasswordEncoder encoder, CryptoService crypto, AdminSeedProperties props) { return ignored -> {
+  @Bean @Order(1) CommandLineRunner seedAdmin(UserAccountRepository users, RoleRepository roles, PasswordEncoder encoder, CryptoService crypto, AdminSeedProperties props) { return ignored -> {
     if (props.username() == null || props.username().isBlank() || props.password() == null || props.password().isBlank() || props.email() == null || props.email().isBlank()) return;
     Role adminRole = roles.findByName(RolePolicy.ADMINISTRADOR).orElseThrow(() -> new IllegalStateException("Initial roles are absent"));
     var existing = users.findByUsername(props.username().trim());

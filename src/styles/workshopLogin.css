@@ -1,0 +1,179 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap');
+
+.loginDesignSwitch {
+  margin: 15px auto 0;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.workshopLogin {
+  --workshopBlue: #222b49;
+  --workshopPaper: #f4f3ee;
+  --workshopYellow: #f4c64c;
+  --workshopInk: #23293b;
+  --workshopRule: #677083;
+  grid-template-columns: minmax(340px, 48%) 1fr;
+}
+
+.workshopLogin .brandPanel {
+  gap: 26px;
+  padding: 36px clamp(28px, 5vw, 84px);
+  background: var(--workshopBlue);
+  color: var(--workshopPaper);
+}
+
+.workshopLogin .brandPanel::before { content: none; }
+.workshopLogin .brandMark {
+  color: var(--workshopInk);
+  background: var(--workshopYellow);
+  border-radius: 3px;
+}
+
+.workshopEntrance {
+  width: min(100%, 490px);
+  margin: auto 0;
+}
+
+.workshopEntrance h1 {
+  margin: 0 0 14px;
+  font: 700 clamp(64px, 9vw, 136px)/.81 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: -.035em;
+}
+
+.workshopEntrance p { margin: 0 0 25px; color: #e0e4ee; }
+.workshopDoor {
+  display: grid;
+  place-items: center;
+  height: clamp(125px, 24vh, 225px);
+  color: var(--workshopYellow);
+  background: repeating-linear-gradient(#303a58 0 15px, #404b69 15px 16px);
+  border: 1px solid #677697;
+  border-top: 9px solid var(--workshopYellow);
+}
+
+.workshopLogin .securityNote { color: #e0e4ee; }
+.workshopLogin .formPanel { background: var(--workshopPaper); }
+.workshopLogin .authCard { width: min(100%, 400px); animation: none; }
+.workshopLogin .authCard h2 {
+  color: var(--workshopInk);
+  font: 600 clamp(44px, 5vw, 66px)/1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: -.025em;
+}
+.workshopLogin .inputShell input { border-color: var(--workshopRule); border-radius: 3px; }
+.workshopLogin .inputShell.hasError input { border-color: #a13232; }
+.workshopLogin .inputShell input:focus { outline: 2px solid var(--workshopBlue); outline-offset: 2px; }
+.workshopLogin .textButton, .workshopLogin .inlineButton { color: var(--workshopBlue); }
+.workshopLogin .primaryButton {
+  color: var(--workshopInk);
+  background: var(--workshopYellow);
+  border: 1px solid var(--workshopInk);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 var(--workshopInk);
+}
+.workshopLogin .primaryButton:hover:not(:disabled) { background: #ffda6f; transform: none; }
+.workshopLogin :focus-visible { outline: 3px solid #5572b1; outline-offset: 3px; }
+.workshopLogin .brand:focus-visible { outline-color: var(--workshopYellow); }
+
+@media (max-width: 800px) {
+  .workshopLogin { grid-template-columns: 1fr; }
+  .workshopLogin .brandPanel { padding: 22px 22px 25px; gap: 20px; }
+  .workshopEntrance h1 { font-size: clamp(44px, 11vw, 72px); }
+  .workshopEntrance h1 br { display: none; }
+  .workshopEntrance p { margin-bottom: 0; }
+  .workshopDoor, .workshopLogin .securityNote { display: none; }
+}
+
+.loginDesignSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #344650;
+}
+
+.loginDesignSwitch select {
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #7a8790;
+  border-radius: 8px;
+}
+
+.loginDesignSwitch select:focus-visible { outline: 3px solid #5572b1; outline-offset: 3px; }
+
+.workshopOrders {
+  --workshopBlue: #222b49;
+  --workshopPaper: #f4f3ee;
+  --workshopYellow: #f4c64c;
+  background: var(--workshopPaper);
+}
+
+.workshopOrders .sidebar { background: var(--workshopBlue); }
+.workshopOrders .brandMark { color: var(--workshopBlue); background: var(--workshopYellow); border-radius: 3px; }
+.workshopOrders .navItem.active { box-shadow: inset 4px 0 var(--workshopYellow); }
+.workshopOrders .workspaceContent { min-width: 0; }
+.workshopOrders .workspaceHeader {
+  align-items: center;
+  padding: 20px clamp(18px, 4vw, 42px);
+  background: repeating-linear-gradient(#303a58 0 15px, #404b69 15px 16px);
+  border: 0;
+  border-top: 7px solid var(--workshopYellow);
+}
+.workshopOrders .workspaceHeader h1 {
+  color: var(--workshopPaper);
+  font: 700 clamp(50px, 7vw, 84px)/.92 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: -.025em;
+}
+.workshopOrders .rolesSection { grid-template-columns: minmax(0, 1fr); margin-top: 24px; }
+.workshopOrders .clientTableTools { justify-content: space-between; align-items: end; flex-wrap: wrap; }
+.workshopOrders .clientTableTools .field { width: min(100%, 270px); margin: 0; }
+.workshopOrders .clientTableTools .fieldLabel { display: block; margin-bottom: 5px; }
+.workshopOrders .clientTableTools .primaryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--workshopYellow);
+  color: var(--workshopBlue);
+  border-color: var(--workshopBlue);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 var(--workshopBlue);
+}
+.workshopOrders .clientTableTools .primaryButton:hover { background: #ffda6f; transform: none; }
+.workshopOrders .selectInput, .workshopOrders .dataCard { border-radius: 3px; }
+.workshopOrders .dataCard { padding: clamp(14px, 2vw, 24px); border-color: #ced0d7; }
+.workshopOrders .ordersTableScroll { overflow-x: auto; }
+.workshopOrders .ordersTableScroll:focus-visible { outline: 2px solid var(--workshopBlue); outline-offset: 2px; }
+.workshopOrders .dataTable th { color: var(--workshopBlue); background: #eef0f5; border-color: #d5d9e4; }
+.workshopOrders .dataTable th:first-child, .workshopOrders .dataTable td:first-child { white-space: nowrap; }
+.workshopOrders .rowAction.primary { background: var(--workshopBlue); border-color: var(--workshopBlue); }
+
+.technicalParts { white-space: pre-wrap; overflow-wrap: anywhere; }
+.workshopOrders .ordersSearch { display: flex; align-items: end; gap: 6px; flex: 1 1 250px; }
+.workshopOrders .ordersSearch .field { flex: 1; }
+.workshopOrders .ordersSearch .rowAction { min-height: 52px; }
+.workshopOrders .ordersLoadStatus { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+
+@media (max-width: 850px) {
+  .workspace .accountBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .workspace .accountBox .textButton { margin: 0 0 0 auto; min-height: 44px; }
+}
+
+@media (max-width: 620px) {
+  .workshopOrders .dataTable th:nth-child(n+3):nth-child(-n+7),
+  .workshopOrders .dataTable td:nth-child(n+3):nth-child(-n+7) { display: none; }
+  .workshopOrders .dataTable th, .workshopOrders .dataTable td { padding-inline: 6px; }
+  .workshopOrders .rowAction { min-height: 44px; }
+}
+
+@media (max-width: 620px) {
+  .workshopOrders .dataTable { table-layout: fixed; }
+  .workshopOrders .dataTable th:first-child { width: 36%; }
+  .workshopOrders .dataTable th:nth-child(2) { width: 28%; }
+  .workshopOrders .dataTable td:first-child { white-space: normal; overflow-wrap: anywhere; }
+  .workshopOrders .statusBadge { padding-inline: 5px; }
+  .workshopOrders .rowActions { display: table-cell; }
+  .workshopOrders .rowActions .rowAction { max-width: 100%; margin: 2px 0; white-space: normal; }
+  .workshopOrders .rowActions .rowAction svg { display: none; }
+}

@@ -80,6 +80,7 @@
 | Instrucciones y skills descubribles | `AGENTS.md`, `.github/copilot-instructions.md` y skills nativas enlazan con las fuentes mantenidas en `specs/`. | 🟢 |
 | Estructura híbrida del frontend | Guía y skill creadas; `App` y `Workspace` migrados a `src/app/`. El resto de módulos y el build siguen pendientes. | 🟡 |
 | Órdenes de taller | Recepción con folio diario `OT-AAAAMMDD-NNN`, un solo vehículo activo, evidencia 1..6, traspaso a diagnóstico, dictamen, refacciones 1..n con IVA 16 %, firmas en canvas, PDF OpenPDF e histórico del cliente; migración V11 y pruebas HTTP 31/31 en el espejo 8083. | 🟢 |
+| Asignación y traspaso desde el detalle | Si el usuario actual tiene `MECANICO`, queda seleccionado al abrir una orden sin responsable; la UI distingue error al cargar mecánicos, selección requerida y estado que bloquea el traspaso. API de producción correcta; build local correcto; revisión visual y publicación pendientes. | 🟡 |
 
 ## 4. Actores del sistema
 
@@ -145,6 +146,9 @@
 | 18 | Órdenes de taller | Recepción, folio `OT-AAAAMMDD-NNN`, evidencia, traspaso interno, dictamen, refacciones con IVA, firmas, PDF e histórico; rol `MECANICO`; migración V11. `mvn compile`, `npm run build` y flujo HTTP completo (31/31) en el espejo 8083. | 🟢 |
 | 19 | Requisitos del PDF y cancelación en acciones | El PDF exige cotización confirmada, al menos una refacción, evidencia, dictamen y ambas firmas (validado en backend y UI); detalle por pestañas y acciones de fila Abrir, PDF y Cancelar (solo administrador). `mvn compile`, `npm run build` y 17/17 pruebas HTTP en el espejo 8083. | 🟢 |
 | 20 | PDF solo desde acciones y confirmación de cotización | Se retiraron los botones de PDF del detalle: solo se genera desde la acción validada de la lista. Confirmar cotización guarda y confirma en un paso, con avisos según el estado; los botones deshabilitados muestran cursor de no permitido y las mutaciones exitosas ya no se reportan como error. `npm run build` correcto. | 🟢 |
+| 21 | Asignación y traspaso desde detalle de orden | La selección inicial usa al usuario actual si también tiene `MECANICO`; errores de carga, falta de selección y estado no transferible se explican en pantalla. API producción: asignación y traspaso de AxelT respondieron 200; `npm run build` correcto. Publicación y revisión visual pendientes. Traza `1cb72bd9a57871c43fb936e8a9bc0aba`. | 🟡 |
+| 22 | Correcciones del recorrido QA | Identificación opcional real, refacciones del mecánico con precio reservado a Recepción, búsqueda, PDF y cierre de sesión. Flyway V12, build y flujo HTTP verificados en 8083 con MySQL aislado. Traza `dc14d762e23618b997cc7cf7cbce0aef`. | 🟢 |
+| 23 | Selectores, evidencia y caché de catálogos | Búsqueda por teclado, arrastre de imágenes, disponibilidad de mecánicos y caché en memoria con invalidación por escritura. Flujo HTTP concurrente en 8083 y prueba de Deska con una consulta al volver al catálogo y cero recargas al editar un vehículo. Traza `dc9656068f92b9e72e96ec0722d44591`. | 🟢 |
 
 ## 9. Observabilidad y trazabilidad de agentes
 

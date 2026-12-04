@@ -24,6 +24,7 @@ public class WorkOrder {
   @Column(name = "entry_date", nullable = false) private LocalDate entryDate;
   @Column(name = "exit_date") private LocalDate exitDate;
   @Column(length = 2000) private String diagnosis;
+  @Column(name = "replaced_parts", length = 2000) private String replacedParts;
   @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "responsible_user_id") private UserAccount responsible;
   @ManyToOne(optional = false, fetch = FetchType.LAZY) @JoinColumn(name = "received_by_id") private UserAccount receivedBy;
   @Column(name = "order_confirmed", nullable = false) private boolean orderConfirmed;
@@ -62,6 +63,7 @@ public class WorkOrder {
   public String getSymptoms() { return symptoms; }
   public LocalDate getEntryDate() { return entryDate; }
   public LocalDate getExitDate() { return exitDate; }
+  public String getReplacedParts() { return replacedParts; }
   public String getDiagnosis() { return diagnosis; }
   public UserAccount getResponsible() { return responsible; }
   public UserAccount getReceivedBy() { return receivedBy; }
@@ -96,7 +98,11 @@ public class WorkOrder {
   }
 
   // Guarda el dictamen del experto. Actor: MECANICO asignado o ADMINISTRADOR. Tecnica: sin cambiar de estado.
-  public void setDiagnosis(String diagnosis) { this.diagnosis = diagnosis == null ? null : diagnosis.trim(); touch(); }
+  public void setDiagnosis(String diagnosis, String replacedParts) {
+    this.diagnosis = diagnosis == null ? null : diagnosis.trim();
+    if (replacedParts != null) this.replacedParts = replacedParts.isBlank() ? null : replacedParts.trim();
+    touch();
+  }
 
   // Confirma la cotizacion de refacciones. Actor: RECEPCIONISTA. Tecnica: estado COTIZADA y fecha.
   public void confirmQuote() { this.status = WorkOrderPolicy.STATUS_QUOTED; this.quotedAt = Instant.now(); touch(); }

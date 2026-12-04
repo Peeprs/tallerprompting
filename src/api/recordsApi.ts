@@ -1,3 +1,4 @@
+import { afterCatalogWrite, readCatalog } from './catalogCache';
 // Actor: RECEPCIONISTA y ADMINISTRADOR gestionan vehiculos y clientes UC-CV-01.
 // Cliente HTTP de fichas. Tecnica: timeout centralizado de 12 s y sesion por cookie.
 import { fetchWithTimeout, mapStatusError, multipartRequest } from './http';
@@ -31,10 +32,13 @@ const recordsRequest = async <T>(path: string, init: RequestInit): Promise<T> =>
 // Endpoints de fichas. Tecnica: el servidor autoriza por rol (403 = sin permiso).
 export const recordsApi = {
   // Crea cliente UC-CV-01 con taller activo y N contactos. Actor: ADMINISTRADOR o RECEPCIONISTA.
-  createClient: (body: ClientBody | Record<string, string | string[] | SecondaryContact[]>) => recordsRequest<void>('clients', { method: 'POST', body: JSON.stringify(body) }),
+  createClient: (body: ClientBody | Record<string, string | string[] | SecondaryContact[]>) => afterCatalogWrite(recordsRequest<void>('clients', { method: 'POST', body: JSON.stringify(body) }), 'clients'),
   // Pagina validada de clientes. Actor: rol autorizado. Cache de paginas en memoria con eviccion al mutar.
-  listClients: (page = 1, size = CLIENT_PAGE_SIZE, onlyActive = false) =>
-    recordsRequest<ClientPage>(`clients?page=${page}&size=${size}&onlyActive=${onlyActive}`, { method: 'GET' }),
+  listClients: (page = 1, size = CLIENT_PAGE_SIZE, onlyActive = false, search = '') => {
+    const query = new URLSearchParams({ page: String(page), size: String(size), onlyActive: String(onlyActive) });
+    if (search) query.set('search', search);
+    return readCatalog('clients', query.toString(), () => recordsRequest<ClientPage>(`clients?${query}`, { method: 'GET' }));
+  },
   // Descarga lógica completa por páginas para exportaciones; el servidor conserva sus permisos.
   listAllClients: async (): Promise<ClientItem[]> => {
     const first = await recordsRequest<ClientPage>(`clients?page=1&size=50&onlyActive=false`, { method: 'GET' });
@@ -46,26 +50,26 @@ export const recordsApi = {
     return clients;
   },
   // Edita cliente. Actor: ADMINISTRADOR o RECEPCIONISTA. Id opaco en URL.
-  updateClient: (id: string, body: ClientBody | Record<string, string | string[] | SecondaryContact[]>) => recordsRequest<ClientItem>(`clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  updateClient: (id: string, body: ClientBody | Record<string, string | string[] | SecondaryContact[]>) => afterCatalogWrite(recordsRequest<ClientItem>(`clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }), 'clients', 'vehicles', 'orders'),
   // Da de baja o reactiva con id del catalogo global. Actor: ADMINISTRADOR o RECEPCIONISTA.
-  changeClientStatus: (id: string, statusId: string) => recordsRequest<ClientItem>(`clients/${id}/status`, { method: 'PATCH', body: JSON.stringify({ statusId }) }),
+  changeClientStatus: (id: string, statusId: string) => afterCatalogWrite(recordsRequest<ClientItem>(`clients/${id}/status`, { method: 'PATCH', body: JSON.stringify({ statusId }) }), 'clients'),
   // Historial de trazabilidad. Actor: ADMINISTRADOR o RECEPCIONISTA. El id nunca cambia.
   listClientHistory: (id: string) => recordsRequest<ClientHistoryEntry[]>(`clients/${id}/history`, { method: 'GET' }),
   // Vehiculos asociados activos. Actor: rol autorizado. Aparecen tras asociar.
-  listClientVehicles: (id: string) => recordsRequest<ClientVehicle[]>(`clients/${id}/vehicles`, { method: 'GET' }),
+  listClientVehicles: (id: string) => readCatalog('clientVehicles', id, () => recordsRequest<ClientVehicle[]>(`clients/${id}/vehicles`, { method: 'GET' })),
   // Asocia un vehiculo. Actor: ADMINISTRADOR o RECEPCIONISTA.
-  linkVehicle: (id: string, vehicleId: string, relationshipType: string) => recordsRequest<ClientVehicle>(`clients/${id}/vehicles`, { method: 'POST', body: JSON.stringify({ vehicleId, relationshipType }) }),
+  linkVehicle: (id: string, vehicleId: string, relationshipType: string) => afterCatalogWrite(recordsRequest<ClientVehicle>(`clients/${id}/vehicles`, { method: 'POST', body: JSON.stringify({ vehicleId, relationshipType }) }), 'clientVehicles', 'vehicles'),
   // Desvincula con fecha. Actor: ADMINISTRADOR o RECEPCIONISTA. Conserva historia.
-  unlinkVehicle: (id: string, associationId: string) => recordsRequest<void>(`clients/${id}/vehicles/${associationId}`, { method: 'DELETE' }),
+  unlinkVehicle: (id: string, associationId: string) => afterCatalogWrite(recordsRequest<void>(`clients/${id}/vehicles/${associationId}`, { method: 'DELETE' }), 'clientVehicles', 'vehicles'),
   // Crea vehiculo. Actor: ADMINISTRADOR o RECEPCIONISTA. Placa unica con guion.
-  createVehicle: (body: Record<string, string | number | null>, photos: File[]) => multipartRequest<{ id: string }>('vehicles', buildVehicleForm(body, photos), 'POST', VEHICLE_UPLOAD_TIMEOUT_MS),
+  createVehicle: (body: Record<string, string | number | null>, photos: File[]) => afterCatalogWrite(multipartRequest<{ id: string }>('vehicles', buildVehicleForm(body, photos), 'POST', VEHICLE_UPLOAD_TIMEOUT_MS), 'vehicles'),
   // Pagina validada de vehiculos. Actor: rol autorizado. Cache de paginas con eviccion al mutar.
   listVehicles: (page = 1, size = CLIENT_PAGE_SIZE) =>
-    recordsRequest<VehiclePage>(`vehicles?page=${page}&size=${size}`, { method: 'GET' }),
+    readCatalog('vehicles', `${page}:${size}`, () => recordsRequest<VehiclePage>(`vehicles?page=${page}&size=${size}`, { method: 'GET' })),
   // Edita vehiculo. Actor: ADMINISTRADOR o RECEPCIONISTA. Id opaco en URL.
-  updateVehicle: (id: string, body: Record<string, string | number | null>, photos: File[]) => multipartRequest<VehicleItem>(`vehicles/${id}`, buildVehicleForm(body, photos), 'PUT', VEHICLE_UPLOAD_TIMEOUT_MS),
+  updateVehicle: (id: string, body: Record<string, string | number | null>, photos: File[]) => afterCatalogWrite(multipartRequest<VehicleItem>(`vehicles/${id}`, buildVehicleForm(body, photos), 'PUT', VEHICLE_UPLOAD_TIMEOUT_MS), 'vehicles', 'clientVehicles', 'orders'),
   // Elimina vehiculo. Actor: ADMINISTRADOR o RECEPCIONISTA. 204 sin cuerpo.
-  removeVehicle: (id: string) => recordsRequest<void>(`vehicles/${id}`, { method: 'DELETE' })
+  removeVehicle: (id: string) => afterCatalogWrite(recordsRequest<void>(`vehicles/${id}`, { method: 'DELETE' }), 'vehicles', 'clientVehicles')
 };
 
 function buildVehicleForm(body: Record<string, string | number | null>, photos: File[]): FormData {

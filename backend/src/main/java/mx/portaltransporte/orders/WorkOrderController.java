@@ -29,14 +29,14 @@ public class WorkOrderController {
   @GetMapping("/orders")
   @PreAuthorize("hasAnyRole('ADMINISTRADOR','RECEPCIONISTA','MECANICO')")
   public WorkOrderDtos.OrderPageResponse list(@RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "10") int size,
-      @RequestParam(required = false) String status, @RequestParam(required = false) UUID clientId, Principal principal) {
-    return service.list(page, size, status, clientId, principal.getName());
+      @RequestParam(required = false) String status, @RequestParam(required = false) UUID clientId, @RequestParam(required = false) String search, Principal principal) {
+    return service.list(page, size, status, clientId, search, principal.getName());
   }
 
   // Mecanicos disponibles. Actor: RECEPCIONISTA. Tecnica: solo id y usuario.
   @GetMapping("/orders/mechanics")
   @PreAuthorize("hasAnyRole('ADMINISTRADOR','RECEPCIONISTA')")
-  public List<WorkOrderDtos.MechanicResponse> mechanics() { return service.mechanics(); }
+  public List<WorkOrderDtos.MechanicResponse> mechanics(@RequestParam(required = false) UUID orderId) { return service.mechanics(orderId); }
 
   // Detalle de la orden. Actor: ADMINISTRADOR/RECEPCIONISTA o MECANICO asignado.
   @GetMapping("/orders/{id}")
@@ -83,7 +83,7 @@ public class WorkOrderController {
   @PatchMapping("/orders/{id}/diagnosis")
   @PreAuthorize("hasAnyRole('ADMINISTRADOR','MECANICO')")
   public WorkOrderDtos.OrderResponse diagnosis(@PathVariable UUID id, @Valid @RequestBody WorkOrderDtos.DiagnosisRequest request, Principal principal) {
-    return service.diagnosis(id, request.diagnosis(), principal.getName());
+    return service.diagnosis(id, request, principal.getName());
   }
 
   // Reemplaza la cotizacion de refacciones. Actor: RECEPCIONISTA.

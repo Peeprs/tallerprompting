@@ -11,19 +11,16 @@ import type { Notice } from '../../types';
 
 type Section = 'summary' | 'clients' | 'vehicles' | 'workshops' | 'orders' | 'users';
 // Etiquetas de navegacion. Tecnica: sin ids en URL, estado en memoria por rol.
+const sectionLinks: Record<Section, string> = {
+  summary: 'resumen', orders: 'ordenes', clients: 'clientes', vehicles: 'vehiculos', workshops: 'talleres', users: 'roles'
+};
+
 const labels: Record<Section, string> = { summary: 'Resumen', clients: 'Clientes', vehicles: 'Vehículos', workshops: 'Talleres', orders: 'Órdenes', users: 'Asignar Roles' };
 
 // Area privada por rol. Actor: ADMINISTRADOR muta talleres y roles; RECEPCIONISTA registra clientes y vehiculos.
 // Tecnica: sin cuenta no se renderiza (guard en App), sesion por cookie HttpOnly.
-export function Workspace({ account, onLogout, onNotice }: { account: AuthResponse; onLogout: () => void; onNotice: (notice: Notice) => void }) {
-  const [section, setSection] = useState<Section>('summary');
+export function Workspace({ account, onLogout, onNotice, loggingOut }: { account: AuthResponse; onLogout: () => void; loggingOut: boolean; onNotice: (notice: Notice) => void }) {
   const previousSection = useRef<Section | null>(null);
-  // Navegación interna del área privada. Actor: sistema. Técnica: sección y cantidad de roles, sin datos del usuario.
-  useEffect(() => {
-    if (previousSection.current === section) return;
-    previousSection.current = section;
-    trackEvent('ui.navigation', { section, roles_count: account.roles.length });
-  }, [section, account.roles.length]);
   // Permisos por rol asignado. Tecnica: la UI oculta, el servidor autoriza (403 = modal sin permiso).
   const canManageUsers = account.roles.includes('ADMINISTRADOR');
   const canRegisterRecords = canManageUsers || account.roles.includes('RECEPCIONISTA');
@@ -41,14 +38,39 @@ export function Workspace({ account, onLogout, onNotice }: { account: AuthRespon
     if (!canRegisterRecords) return ['summary', 'clients', 'vehicles', 'workshops'] as Section[];
     return ['summary', 'orders', 'clients', 'vehicles', 'workshops', ...(canManageUsers ? ['users'] : [])] as Section[];
   }, [isMechanic, canRegisterRecords, canManageUsers]);
-  return <main className="workspace">
+  const [section, setSection] = useState<Section>(() => {
+    const requested = new URLSearchParams(window.location.search).get('seccion');
+    return options.find((option) => sectionLinks[option] === requested) ?? 'summary';
+  });
+  const showingOrders = section === 'orders' && canViewOrders;
+
+  const navigate = (target: Section) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('seccion', sectionLinks[target]);
+    window.history.replaceState(null, '', url);
+    setSection(target);
+  };
+
+  useEffect(() => {
+    if (previousSection.current === section) return;
+    previousSection.current = section;
+    trackEvent('ui.navigation', { section, roles_count: account.roles.length });
+  }, [section, account.roles.length]);
+
+  return <main className={showingOrders ? "workspace workshopOrders" : "workspace"}>
     <aside className="sidebar"><a className="brand" href="#inicio"><span className="brandMark"><Icon name="car" size={22} /></span><span>Portal de Transporte</span></a>
-      <nav aria-label="Navegación principal">{options.map(option => <button key={option} className={section === option ? 'navItem active' : 'navItem'} onClick={() => setSection(option)}>{sectionIcon(option)}{labels[option]}</button>)}</nav>
-      <div className="accountBox"><strong>{account.displayName}</strong><span>{account.roles.join(' · ')}</span><button className="textButton" onClick={onLogout}>Cerrar sesión</button></div>
+      <nav aria-label="Navegación principal">{options.map(option => <button key={option} className={section === option ? 'navItem active' : 'navItem'} aria-current={section === option ? 'page' : undefined} onClick={() => navigate(option)}>{sectionIcon(option)}{labels[option]}</button>)}</nav>
+      <div className="accountBox"><strong>{account.displayName}</strong><span>{account.roles.join(' · ')}</span><button className="textButton" disabled={loggingOut} onClick={onLogout}>{loggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}</button></div>
     </aside>
-    <section className="workspaceContent"><header className="workspaceHeader"><div><p className="eyebrow">Área autorizada</p><h1>{labels[section]}</h1></div></header>
-      {section === 'summary' && <section className="overview"><div className="welcome"><p>Sesión activa</p><h2>Hola, {account.displayName}.</h2><span>Las opciones disponibles se ajustan a tu rol asignado.</span></div>{canViewOrders && <article><Icon name="clipboard" size={24} /><h3>Órdenes</h3><p>Recepción, traspaso a diagnóstico, cotización y PDF.</p></article>}<article><Icon name="people" size={24} /><h3>Clientes</h3><p>Alta UC-CV-01 con taller activo y N contactos.</p></article><article><Icon name="wrench" size={24} /><h3>Talleres</h3><p>Registro con foto y dirección verificada por código postal.</p></article></section>}
-      {section === 'orders' && canViewOrders && <OrdersSection roles={account.roles} username={account.displayName} onNotice={onNotice} onAssignRoles={canManageUsers ? () => setSection('users') : undefined} />}
+    <section className="workspaceContent"><header className="workspaceHeader"><div>{!showingOrders && <p className="eyebrow">Área autorizada</p>}<h1>{labels[section]}</h1></div></header>
+      {section === 'summary' && <section className="overview">
+        <div className="welcome"><h2>Hola, {account.displayName}.</h2><span>Elige la sección que necesitas.</span></div>
+        {options.filter((option) => option !== 'summary').map((option) => <article key={option}>
+          {sectionIcon(option)}
+          <h3><button type="button" className="inlineButton" onClick={() => navigate(option)}>{labels[option]}</button></h3>
+        </article>)}
+      </section>}
+      {showingOrders && <OrdersSection roles={account.roles} username={account.displayName} onNotice={onNotice} onAssignRoles={canManageUsers ? () => navigate('users') : undefined} />}
       {section === 'users' && canManageUsers && <RolesSection onNotice={onNotice} />}
       {section === 'vehicles' && <VehiclesSection canMutate={canRegisterRecords} onNotice={onNotice} />}
       {section === 'workshops' && <WorkshopSection canMutate={canMutateWorkshops} onNotice={onNotice} />}
